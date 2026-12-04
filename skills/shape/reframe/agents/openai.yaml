@@ -1,0 +1,5 @@
+interface:
+  display_name: "Reframe"
+  short_description: "Name the task in experts' words and rewrite it"
+policy:
+  allow_implicit_invocation: false
