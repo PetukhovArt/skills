@@ -55,7 +55,6 @@ User-invoked skills run only when you type their name; model-invoked ones the ag
 #### User-invoked
 
 - [`raise-the-bar`](./skills/shape/raise-the-bar/SKILL.md): before any work starts, rewrites a task to the bar a top professional would set: the outcome behind it, a specific hard target, the raw material, the field's instruments and an outside judge.
-- [`reframe`](./skills/shape/reframe/SKILL.md): names what you are building in the terms experts and neighboring fields use, with confirmed sources, then rewrites the task with them.
 
 ## License
 
