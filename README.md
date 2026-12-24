@@ -1,6 +1,6 @@
 # Skills
 
-My agent skills, the ones that earned a place in my daily work. Each one is small, composable and harness-agnostic: plain prose that works with any model, on any OS, in Claude Code, Codex, Cursor and other Agent Skills harnesses. Adapt them freely.
+My agent skills, the ones that earned a place in my daily work. Each one is small and harness-agnostic: plain prose that works with any model, on any OS, in Claude Code, Codex, Cursor and other Agent Skills harnesses. Adapt them freely.
 
 ## Install
 
