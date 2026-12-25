@@ -25,6 +25,11 @@ appendFileSync('ran.log', JSON.stringify({ name, rest }) + '\\n')
 console.log('note from ' + name)
 process.exitCode = Number(code)
 `
+const CLAIM_FILE = `import { existsSync, rmSync, writeFileSync } from 'node:fs'
+if (existsSync('busy')) process.exit(1)
+writeFileSync('busy', '')
+setTimeout(() => rmSync('busy'), 300)
+`
 const HANG = 'node -e "setTimeout(() => {}, 60000)"'
 
 const env = extra => ({
@@ -73,7 +78,8 @@ const startProject = home => {
   return root
 }
 
-const lanes = ({ root, runner }, { checks = CHECKS, config = {}, args = [], extra = {} } = {}) => {
+const lanes = (place, { checks = CHECKS, config = {}, args = [], extra = {} } = {}) => {
+  const { root, runner } = place
   rmSync(join(root, 'ran.log'), { force: true })
   rmSync(join(root, 'reports'), { recursive: true, force: true })
   write(root, { 'lanes.json': { trunk: 'main', runAll: ['lock.json'], health: false, checks, ...config } })
@@ -81,6 +87,7 @@ const lanes = ({ root, runner }, { checks = CHECKS, config = {}, args = [], extr
   return new Promise(done =>
     execFile(command, { cwd: root, env: env(extra), shell: true, windowsHide: true, timeout: 60_000 }, (error, stdout, stderr) => {
       const read = (file, fallback) => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : fallback)
+      place.output = stdout + stderr
       const ran = read('ran.log', '').split('\n').filter(Boolean).map(line => JSON.parse(line))
       done({
         code: error ? (error.code ?? 'stopped') : 0,
@@ -185,6 +192,45 @@ const CASES = {
     const result = await lanes(place, { extra: { CI: 'true' } })
     expect('checks that ran', names(result), ['docs', 'layers', 'lint', 'tests'])
   },
+  'a base that cannot be found means everything, not nothing': async place => {
+    const result = await lanes(place, { args: ['--base', 'f'.repeat(40)] })
+    expect('checks that ran', names(result), ['docs', 'layers', 'lint', 'tests'])
+  },
+  'the base named by the event is used': async place => {
+    change(place, { 'src/a.ts': '2' })
+    const sha = git(place.root, 'rev-parse', 'HEAD')
+    change(place, { 'docs/x.md': '1' })
+    write(place.root, { 'event.json': { pull_request: { base: { sha } } } })
+    for (const extra of [{ GITHUB_EVENT_PATH: 'event.json' }, { CI_MERGE_REQUEST_DIFF_BASE_SHA: sha }])
+      expect(`checks that ran for ${Object.keys(extra)}`, names(await lanes(place, { extra: { CI: 'true', ...extra } })), ['docs'])
+  },
+  'a deleted runAll file runs every check on the whole repo': async place => {
+    rmSync(join(place.root, 'lock.json'))
+    commit(place.root, 'delete')
+    expect('checks that ran', names(await lanes(place)), ['docs', 'layers', 'lint', 'tests'])
+  },
+  'a file name that looks like an option never reaches a check': async place => {
+    change(place, { '-fix.ts': '1' })
+    const checks = [{ name: 'root', run: `${NOTE} root 0 {files}`, all: `${NOTE} root 0 everything`, when: ['*.ts'] }]
+    expect('arguments of root', (await lanes(place, { checks })).ran.root, ['everything'])
+  },
+  'more files than one command line holds run the whole set': async place => {
+    const many = Array.from({ length: 1100 }, (_, i) => [`src/${'long-name-'.repeat(10)}${i}.ts`, ''])
+    change(place, Object.fromEntries(many))
+    expect('arguments of tests', (await lanes(place)).ran.tests, ['everything'])
+  },
+  'checks with one lock never overlap': async place => {
+    write(place.root, { 'tools/claim.mjs': CLAIM_FILE })
+    const checks = ['one', 'two', 'three'].map(name => ({ name, run: 'node tools/claim.mjs', lock: 'build' }))
+    expect('exit code', (await lanes(place, { checks, args: ['--lane', 'full', '--jobs', '3'] })).code, 0)
+  },
+  '--list prints the plan and runs nothing': async place => {
+    change(place, { 'docs/x.md': '1' })
+    const result = await lanes(place, { args: ['--list'] })
+    expect('exit code', result.code, 0)
+    expect('checks that ran', names(result), [])
+    expect('the plan names docs', result.output.includes('docs'), true)
+  },
   'a pull request merge commit is compared with its first parent': async place => {
     change(place, { 'docs/x.md': '1' })
     git(place.root, 'switch', '--quiet', '-C', 'moved', 'main')
@@ -235,16 +281,29 @@ const CASES = {
     const broken = {
       'an unknown key': { ...CHECKS[3], whn: ['docs/**'] },
       'no whole-repo command': { name: 'lint', run: `${NOTE} lint 0 {files}` },
+      'an unknown lane': { ...CHECKS[3], lanes: ['fasst', 'full'] },
       'a placeholder': { name: 'lint', run: '<<linter>>' },
       'a blocking check outside the full lane': { name: 'lint', run: `${NOTE} lint 0`, lanes: ['fast'] },
       'a diffOnly check without a base': { name: 'lint', run: `${NOTE} lint 0`, lanes: ['fast'], diffOnly: true },
     }
     for (const [what, check] of Object.entries(broken)) {
-      const result = await lanes(place, { checks: [check] })
+      const result = await lanes(place, { checks: [check, CHECKS[2]] })
       expect(`exit code for ${what}`, result.code, 2)
       expect(`checks that ran for ${what}`, names(result), [])
     }
-    expect('exit code for a name used twice', (await lanes(place, { checks: [CHECKS[3], CHECKS[3]] })).code, 2)
+    const wrong = {
+      'a name used twice': { checks: [CHECKS[3], CHECKS[3]] },
+      'no check in the lane': { checks: [CHECKS[4]] },
+      'an unknown top-level key': { config: { runAl: ['lock.json'] } },
+      'an unknown option': { args: ['--lnae', 'full'] },
+      'an unknown lane on the command line': { args: ['--lane', 'fasst'] },
+      'a config file that is not there': { args: ['--config', 'missing.json'] },
+    }
+    for (const [what, options] of Object.entries(wrong)) {
+      const result = await lanes(place, options)
+      expect(`exit code for ${what}`, result.code, 2)
+      expect(`checks that ran for ${what}`, names(result), [])
+    }
   },
   'the report can be posted by forge.mjs': async place => {
     change(place, { 'docs/x.md': '1' })
@@ -271,9 +330,11 @@ const main = async () => {
   const worker = async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) {
       const [name, check] = next
-      const problem = await check({ root: startProject(home), runner }).catch(error => error)
+      const place = { root: startProject(home), runner, output: '' }
+      const problem = await check(place).catch(error => error)
       if (problem) failed++
-      console.log(problem ? `FAIL  ${name}\n      ${problem.message}` : `ok    ${name}`)
+      const said = place.output.trimEnd().split('\n').slice(-12).join('\n        ')
+      console.log(problem ? `FAIL  ${name}\n      ${problem.message}\n      the runner printed:\n        ${said}` : `ok    ${name}`)
     }
   }
   try {
