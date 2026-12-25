@@ -12,5 +12,5 @@
   "repository": "https://github.com/PetukhovArt/skills",
   "license": "MIT",
   "keywords": ["skills", "agents", "workflow"],
-  "skills": ["./skills/shape/raise-the-bar", "./skills/build/two-lane-ci"]
+  "skills": ["./skills/shape/raise-the-bar", "./skills/build/setup-ci-health"]
 }

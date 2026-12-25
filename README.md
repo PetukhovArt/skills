@@ -54,9 +54,9 @@ A user-invoked skill runs only when you name it:
 
 | Agent | Type |
 |---|---|
-| Claude Code | `/two-lane-ci`, or `/petukhovart-skills:two-lane-ci` from the plugin |
-| Codex | `$two-lane-ci`; `$` lists what is installed |
-| Antigravity | `/two-lane-ci`, or `/petukhovart-skills:two-lane-ci` from the plugin |
+| Claude Code | `/setup-ci-health`, or `/petukhovart-skills:setup-ci-health` from the plugin |
+| Codex | `$setup-ci-health`; `$` lists what is installed |
+| Antigravity | `/setup-ci-health`, or `/petukhovart-skills:setup-ci-health` from the plugin |
 
 ## Skills
 
@@ -79,7 +79,7 @@ User-invoked skills run only when you type their name; model-invoked ones the ag
 
 #### User-invoked
 
-- [`two-lane-ci`](./skills/build/two-lane-ci/SKILL.md): measures a project's CI and rebuilds it as two lanes: a fast verdict on every change that runs only what the diff can break, and a scheduled full run that an agent keeps green. Any stack, GitHub or GitLab, a health score for each run, before and after numbers for your lead.
+- [`setup-ci-health`](./skills/build/setup-ci-health/SKILL.md): measures a project's CI and rebuilds it as two lanes: a fast verdict on every change that runs only what the diff can break, and a scheduled full run that an agent keeps green. Any stack, GitHub or GitLab, a health score for each run, before and after numbers for your lead.
 
 ## License
 

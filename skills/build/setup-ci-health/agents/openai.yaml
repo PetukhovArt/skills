@@ -1,5 +1,5 @@
 interface:
-  display_name: "Two-Lane CI"
+  display_name: "Setup CI Health"
   short_description: "Fast diff-scoped verdicts, a scheduled full run, an agent that keeps it green"
 policy:
   allow_implicit_invocation: false

@@ -187,7 +187,7 @@ const identity = cwd => {
 }
 
 const openWorkspace = (root, branch, sha) => {
-  const home = join(tmpdir(), 'two-lane-ci', `${short(sha)}-${Date.now().toString(36)}`)
+  const home = join(tmpdir(), 'setup-ci-health', `${short(sha)}-${Date.now().toString(36)}`)
   const dir = join(home, 'work')
   mkdirSync(home, { recursive: true })
   git(['worktree', 'add', '--quiet', '-B', branch, dir, sha], root)

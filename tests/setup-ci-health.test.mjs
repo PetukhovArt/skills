@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'build', 'two-lane-ci', 'scripts')
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'build', 'setup-ci-health', 'scripts')
 const CI_VARIABLES = /^(CI|GITHUB_|GITLAB_|GH_|FORGE)/
 const homes = []
 
@@ -36,7 +36,7 @@ const commit = (root, message) => {
 }
 
 const project = files => {
-  const home = mkdtempSync(join(tmpdir(), 'two-lane-'))
+  const home = mkdtempSync(join(tmpdir(), 'setup-ci-health-'))
   homes.push(home)
   const [origin, root] = [join(home, 'origin.git'), join(home, 'repo')]
   execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=main', origin])

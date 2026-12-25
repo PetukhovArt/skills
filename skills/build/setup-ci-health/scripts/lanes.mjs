@@ -23,7 +23,7 @@ node lanes.mjs [options]
 
 Exit code: 0 green, 1 red, 2 a broken config or option.`
 
-export const MARKER = '<!-- two-lane-ci -->'
+export const MARKER = '<!-- setup-ci-health -->'
 export const RED_LINE = 'LANES_RED'
 export const LOW_HEALTH = 'LANES_LOW_HEALTH'
 
@@ -378,7 +378,7 @@ export const renderMarkdown = ({ lane, health, costs, results, seconds, budget, 
   if (skipped.length) lines.push('', `Skipped, nothing they cover changed: ${skipped.join(', ')}.`)
   if (budget && slowest && seconds > budget)
     lines.push('', `Over the ${clock(budget)} budget. Slowest: ${slowest.name}, ${clock(slowest.seconds)}.`)
-  if (credit) lines.push('', `<sub>[two-lane CI](${HOME})</sub>`)
+  if (credit) lines.push('', `<sub>[setup-ci-health](${HOME})</sub>`)
   return `${lines.join('\n')}\n`
 }
 

@@ -1,10 +1,10 @@
 ---
-name: two-lane-ci
+name: setup-ci-health
 description: "Measures a project's CI and rebuilds it as two lanes: a fast diff-scoped verdict on every change, and a scheduled full run that an agent keeps green."
 disable-model-invocation: true
 ---
 
-# Two-lane CI
+# Setup CI health
 
 - **Fast lane**: the verdict a change waits for. It runs only the checks its diff can break, inside a **budget** (two minutes by default).
 - **Full lane**: every check on the whole trunk plus the builds, on a schedule. It catches what the fast lane let through, such as two changes that are green apart and red together.

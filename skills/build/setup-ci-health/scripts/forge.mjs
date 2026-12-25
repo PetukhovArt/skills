@@ -110,7 +110,7 @@ const github = (env, origin) => {
   const { host } = new URL(server)
   const token = env.GITHUB_TOKEN ?? env.GH_TOKEN
   const root = env.GITHUB_API_URL ?? (host === 'github.com' ? 'https://api.github.com' : `${server}/api/v3`)
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'two-lane-ci' }
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'setup-ci-health' }
   const raw = token ? viaHttp(root, headers) : viaCli('gh', host)
   const send = (method, route, body) => raw(method, `repos/${repo}/${route}`, body)
   const json = async (...args) => JSON.parse(await send(...args))
