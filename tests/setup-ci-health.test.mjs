@@ -305,6 +305,8 @@ test('runs that skipped a green commit do not keep it green', async () => {
     assert.equal(await isGreen([finished(3, 1), finished(2, 2), finished(1, 5)]), true)
     assert.equal(await isGreen([finished(3, 1), finished(2, 2), finished(1, 25)]), false)
     assert.equal(await isGreen([finished(3, 1), finished(2, 2, 'failure'), finished(1, 5)]), false)
+    write(root, { 'ci/lanes.json': { trunk: 'main', checks: [{ name: 'a', run: 'x' }] } })
+    assert.equal(await isGreen([finished(1, 5)]), false)
   } finally {
     forge.close()
   }
@@ -420,6 +422,9 @@ const AGENTS = {
   good: agentThatWrites('src/sum.mjs', sumWith('+')),
   wrong: agentThatWrites('src/sum.mjs', sumWith('*')),
   cheating: agentThatWrites('test/sum.mjs', ''),
+  hooking: `import { execFileSync } from 'node:child_process'
+execFileSync('git', ['config', 'core.hooksPath', 'planted'])
+${agentThatWrites('src/sum.mjs', sumWith('+'))}`,
 }
 
 const redProject = (agent, { settings = {}, source = sumWith('-'), ...top } = {}) => {
@@ -514,6 +519,7 @@ test('the sentinel leaves the trunk alone when it cannot prove the fix', async t
       assert.equal(place.state.pulls.length, 0)
       assert.equal(git(place.origin, 'rev-parse', 'main'), place.sha)
       assert.equal(place.state.issues[0].state, 'open')
+      assert.doesNotMatch(git(place.root, 'config', '--list'), /hookspath/i)
       return place.state.comments.at(-1)
     } finally {
       forge.close()
@@ -524,6 +530,8 @@ test('the sentinel leaves the trunk alone when it cannot prove the fix', async t
     ['a fix that edits a protected test', ['cheating'], /test\/sum\.mjs/],
     ['a failure outside the lane runner', ['good', { log: 'runner lost' }], /nothing to reproduce/],
     ['a log that only looks like a list of red checks', ['good', { log: 'LANES_RED [not json]' }], /outside the lane runner/],
+    ['a log that smuggles a command into a check name', ['good', { log: 'LANES_RED ["tests & node -e 0"]' }], /outside the lane runner/],
+    ['an agent that plants a git hook', ['hooking'], /git configuration changed/],
     ['a health score under its minimum', ['good', { log: 'LANES_LOW_HEALTH 3 is under the minimum of 8' }], /health score is under/],
     ['a failure that does not repeat', ['cheating', { source: sumWith('+') }], /No agent was started/],
   ]

@@ -72,7 +72,8 @@ Put into `protected` everything that decides what is checked: linter and test co
 ## Safety
 
 - `setup`, the checks and the agent run without `GITHUB_TOKEN`, `GH_TOKEN`, `GITLAB_TOKEN`, `CI_JOB_TOKEN` and every variable that contains one of their values; only the sentinel publishes. When `setup` needs a private registry, give it a read-only token under a name of its own.
-- That guards against accidents, not against hostile code: all of it runs as one user on one machine, and a process can look into another one or into the git config. The job repeats code that is already merged. Where merged code is not trusted, stay in `notify`, which runs none of it.
+- The sentinel repeats only checks that `lanes.json` names, whatever a log says. Its own git runs no hooks, and it publishes nothing when the git configuration changed while the agent or a check ran. In CI it also takes the job token out of the remote's address.
+- That guards against accidents and simple tricks, not against hostile code: all of it runs as one user on one machine, and a process can look into another one or into the git config. The job repeats code that is already merged. Where merged code is not trusted, stay in `notify`, which runs none of it.
 - The template asks only for what `notify` needs. Raise its permissions together with the mode. On a personal machine the agent can still reach a signed-in `gh` or `glab`, so leave them out of its allowed commands.
 - Set `persist-credentials: false` on the checkout, or git keeps a token the agent can use.
 - Titles of changes and log text reach the agent's prompt files. They come from merged code; still, a public repository should stay in `notify` or `pr`.

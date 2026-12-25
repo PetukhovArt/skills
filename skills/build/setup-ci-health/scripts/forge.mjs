@@ -367,6 +367,7 @@ const firstWorked = async (forge, runs) => {
 }
 
 export const recentGreen = async (sha, name, now = Date.now()) => {
+  if (!name) throw new Error('"fullLane" is missing in lanes.json, so its runs cannot be told from others')
   const forge = openForge()
   const runs = await forge.runs({ name, limit: 50 })
   const recent = runs.filter(

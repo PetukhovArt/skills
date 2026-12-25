@@ -28,6 +28,7 @@ const MAX_PATCH = 20_000
 const FORGE_TOKENS = ['GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN', 'CI_JOB_TOKEN']
 const RUNNER_TOKENS = ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN']
 const ALWAYS_PROTECTED = ['.github/**', '.gitlab-ci.yml', '.gitlab/**', '**/CODEOWNERS']
+const NO_HOOKS = '/dev/null/no-hooks'
 const DEFAULTS = {
   mode: 'notify',
   branches: null,
@@ -86,7 +87,7 @@ export const redChecksIn = text => {
 
 const git = (args, cwd, env = {}) => {
   try {
-    return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+    return execFileSync('git', ['-c', 'core.quotePath=false', '-c', `core.hooksPath=${NO_HOOKS}`, ...args], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -138,14 +139,14 @@ const fence = text => `\`\`\`\`text\n${text.replaceAll('````', "''''")}\n\`\`\`\
 const details = (title, text) => `<details><summary>${title}</summary>\n\n${fence(text)}\n\n</details>`
 const tail = (text, lines = LOG_TAIL) => plain(text).trimEnd().split('\n').slice(-lines).join('\n')
 
-const investigate = async (forge, latest, runs) => {
+const investigate = async (forge, latest, runs, config) => {
   const jobs = (await forge.jobs(latest)).filter(job => job.state === 'red' && job.blocking)
   const logs = await Promise.all(jobs.map(job => forge.log(job).catch(error => `log not available: ${error.message}`)))
   const lastGreen = runs.find(run => run.state === 'green')
   const suspects = lastGreen ? await forge.mergedBetween(lastGreen.sha, latest.sha).catch(() => []) : []
   return {
     jobs: jobs.map((job, i) => ({ name: job.name, url: job.url, log: logs[i] })),
-    checks: [...new Set(logs.flatMap(redChecksIn))],
+    checks: [...new Set(logs.flatMap(redChecksIn))].filter(name => config.checks.some(check => check.name === name)),
     lowHealth: logs.some(text => text.includes(LOW_HEALTH)),
     lastGreen,
     suspects,
@@ -191,6 +192,27 @@ const identity = cwd => {
   } catch {}
   const [name, email] = ['ci-sentinel', 'ci-sentinel@localhost']
   return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email }
+}
+
+const dropTokenFromRemote = root => {
+  const name = remoteOf(root)
+  const url = git(['remote', 'get-url', name], root)
+  const clean = url.replace(/^(https?:\/\/)[^/@]*@/, '$1')
+  if (clean !== url) git(['remote', 'set-url', name, clean], root)
+}
+
+const watchGitConfig = dir => {
+  const file = join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], dir), 'config')
+  const read = () => git(['config', '--list', '--show-origin'], dir)
+  const [saved, before] = [readFileSync(file), read()]
+  return {
+    assertSame: () => {
+      if (read() !== before) throw new Error('the git configuration changed while the agent or a check ran, so nothing was published')
+    },
+    restore: () => {
+      if (!readFileSync(file).equals(saved)) writeFileSync(file, saved)
+    },
+  }
 }
 
 const openWorkspace = (root, branch, sha) => {
@@ -252,6 +274,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
   const [scripts, config] = [HERE, configFile].map(path => insideRepo(root, path) ?? slashes(path))
   const lanes = `${settings.runner || `node "${scripts}/lanes.mjs"`} --config "${config}" --reports "${slashes(join(home, 'reports'))}"`
   const redLane = `${lanes} --lane full --only ${found.checks.join(',')}`
+  let gitConfig
   const run = command => shell(command, { cwd: dir, env: cleanEnv(), minutes: settings.timeoutMinutes })
   try {
     if (settings.setup) {
@@ -277,6 +300,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     const brief = settings.brief ? join(root, settings.brief) : join(HERE, 'fixer-brief.md')
     const paths = [brief, facts].map(slashes)
     const untrackedBefore = untracked(dir)
+    gitConfig = watchGitConfig(dir)
     log('starting the agent')
     const agent = await run(agentCommand(settings.agent, `Follow the brief in ${paths[0]}. The facts are in ${paths[1]}.`))
     writeFileSync(join(home, 'agent.log'), agent.output)
@@ -304,9 +328,14 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     const rejected = await verify(latest.sha)
     if (rejected) return rejected
 
-    const push = target => git(['push', '--quiet', remoteOf(root), `HEAD:refs/heads/${target}`], dir, forge.pushEnv())
+    const remote = remoteOf(root)
+    const withToken = args => {
+      gitConfig.assertSame()
+      return git(args, dir, forge.pushEnv())
+    }
+    const push = target => withToken(['push', '--quiet', remote, `HEAD:refs/heads/${target}`])
     if (settings.mode === 'push') {
-      git(['fetch', '--quiet', remoteOf(root), branch], dir, forge.pushEnv())
+      withToken(['fetch', '--quiet', remote, branch])
       const head = git(['rev-parse', 'FETCH_HEAD'], dir)
       try {
         if (head !== latest.sha) {
@@ -336,6 +365,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     const change = await forge.createChange({ branch: fixBranch, base: branch, title, body })
     return { fixed: true, text: `A fix is ready for review: ${change.url}` }
   } finally {
+    gitConfig?.restore()
     await workspace.close().catch(error => log(`the worktree ${dir} was not removed: ${error.message.split('\n')[0]}`))
     log(`agent log and facts: ${home}`)
   }
@@ -355,7 +385,7 @@ const watchBranch = async ({ forge, root, configFile, branch, config, settings, 
     await forge.closeIssue(issue.id)
     return
   }
-  const found = await investigate(forge, latest, runs)
+  const found = await investigate(forge, latest, runs, config)
   const body = reportBody({ latest, branch, found, settings })
   if (!issue) issue = await forge.createIssue({ title, body, label: settings.label })
   else if (!issue.text.includes(seenMark(latest.sha))) await forge.commentIssue(issue.id, body)
@@ -386,6 +416,7 @@ const main = async () => {
   const root = realpathSync(git(['rev-parse', '--show-toplevel'], dirname(configFile)))
   if (settings.brief && !existsSync(join(root, settings.brief))) throw new Error(`no brief at ${settings.brief}`)
   const forge = openForge(process.env, root)
+  if (process.env.CI && !values['dry-run']) dropTokenFromRemote(root)
   const tick = async () => {
     if (!values['dry-run']) git(['fetch', '--quiet', remoteOf(root), ...settings.branches], root, forge.pushEnv())
     for (const branch of settings.branches)
