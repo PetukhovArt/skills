@@ -2,10 +2,9 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { openForge } from './forge.mjs'
+import { isEntry, openForge, remoteOf } from './forge.mjs'
 
 const HELP = `Measures how long changes wait for CI. Reads the forge, changes nothing.
 
@@ -129,28 +128,34 @@ const jobTable = verdicts => {
     .sort((a, b) => b.cost - a.cost)
 }
 
-export const mergeFlow = (merges, now = Date.now()) => {
-  const recent = merges.filter(change => now - Date.parse(change.mergedAt) <= MERGE_WINDOW_DAYS * DAY_MS)
+export const mergeFlow = (merges, { since, until } = {}, now = Date.now()) => {
+  const end = Math.min(now, until ? Date.parse(until) : now)
+  const start = since ? Date.parse(since) : end - MERGE_WINDOW_DAYS * DAY_MS
+  const recent = merges.filter(({ mergedAt }) => Date.parse(mergedAt) >= start && Date.parse(mergedAt) <= end)
+  const days = Math.max(1, (end - start) / DAY_MS)
   return {
-    perDay: recent.length / ((MERGE_WINDOW_DAYS * 5) / 7),
+    perDay: recent.length / ((days * 5) / 7),
     openHours: median(recent.map(change => (Date.parse(change.mergedAt) - Date.parse(change.openedAt)) / HOUR_MS)),
   }
 }
 
 const LOG = ['-c', 'core.quotePath=false', 'log', '--first-parent', '-m', '--since=90.days.ago', '--name-only']
 
-const hotFiles = trunk => {
-  let log
+const logOf = ref => {
   try {
-    log = execFileSync('git', [...LOG, '--format=%x00%an', `origin/${trunk}`], {
+    return execFileSync('git', [...LOG, '--format=%x00%an', ref, '--'], {
       encoding: 'utf8',
       maxBuffer: 256 << 20,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     })
   } catch {
-    return []
+    return ''
   }
+}
+
+const hotFiles = trunk => {
+  const log = logOf(`${remoteOf()}/${trunk}`) || logOf(trunk)
   const commits = log.split('\0').slice(1)
   const files = new Map()
   for (const commit of commits) {
@@ -306,7 +311,7 @@ const collect = async ({ trunk, workflow: name, limit, since, until }) => {
   if (!verdicts.length) throw new Error('no finished runs on requests or on pushes to the trunk in this window')
   const dates = verdicts.map(verdict => verdict.createdAt).sort()
   const settled = trunkRuns.filter(inWindow).filter(run => ['green', 'red'].includes(run.state))
-  const flow = mergeFlow(merges)
+  const flow = mergeFlow(merges, { since, until })
   const greens = verdicts.filter(verdict => verdict.green)
   const waits = verdicts.map(verdict => verdict.seconds)
   const jobs = jobTable(verdicts)
@@ -354,6 +359,7 @@ const main = async () => {
   if (values.help) return console.log(HELP)
   if (!values.trunk) throw new Error('--trunk <branch> is missing: the branch changes merge into')
   const { trunk, workflow, since, until } = values
+  if (!(Number(values.last) >= 1)) throw new Error('--last is a number of commits, 1 or more')
   const before = values.against && JSON.parse(readFileSync(values.against, 'utf8'))
   const stats = await collect({ trunk, workflow, since, until, limit: Number(values.last) })
   console.log(render(stats, before))
@@ -363,7 +369,7 @@ const main = async () => {
   console.log(`Saved: ${values.out}`)
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+if (isEntry(import.meta.url))
   await main().catch(error => {
     console.error(`stats: ${error.message}`)
     process.exitCode = 1

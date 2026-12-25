@@ -25,7 +25,7 @@ node <skill>/scripts/stats.mjs --trunk <branch> --out <file outside the repo>
 
 On a self-hosted forge set `FORGE=github` or `FORGE=gitlab`. In a project without pull or merge requests the script measures pushes to the trunk: add `--workflow <file or pipeline name>` to leave out release runs. Keep the saved file: it is the "before" of step 7 and cannot be collected later. A project without CI has no "before": time its checks locally.
 
-The report splits the job that holds the verdict most often into steps. Sort them into queue, start-up, checkout, install and work. When more than a fifth of the verdicts are red, open three failed logs: a broken pipeline step or a lost runner is repaired first, because it hides what the checks say.
+The report splits the job that holds the verdict most often into steps. Sort them into queue, start-up, checkout, install and work. When more than a fifth of the verdicts are red, open three failed logs: a broken pipeline step or a lost runner becomes the first line of the plan, because it hides what the checks say.
 
 Done when the numbers are saved, the slowest job is split, and frequent red has a named cause.
 
@@ -33,7 +33,7 @@ Done when the numbers are saved, the slowest job is split, and frequent red has 
 
 Read the CI config with its includes, the hooks, the task runner, the lock files, the branch rules, the merge method and the release flow. Look for what publishes: a release that starts from a push to the trunk needs its own row, with an answer to whether it can publish while the checks on that commit are red. Then make one row per check: what it catches, where it runs now, how it can follow the diff ([references/checks.md](references/checks.md#how-a-check-follows-the-diff)), its time on the whole repo and its time on a typical diff (the last merged change of median size). Take whole-repo times from CI logs where they exist; run the rest one at a time.
 
-Hold the rows against [what a full set covers](references/checks.md#what-a-full-set-covers) and mark each kind present, missing or not needed here. For a missing kind worth having, [choose a tool](references/checks.md#choosing-a-tool) and try it. Add the rules nobody enforces yet: written rules without a check, and themes that came up three or more times in the review threads of the last 30 merged changes. Keep those a program can decide from files and diff. If the `determinism-discovery` skill is installed, tell the user to run it: its report replaces this paragraph.
+Hold the rows against [what a full set covers](references/checks.md#what-a-full-set-covers) and mark each kind present, missing or not needed here. For a missing kind worth having, [choose a tool](references/checks.md#choosing-a-tool) and try it; for architecture start from the [candidates by language](references/architecture.md). Add the rules nobody enforces yet: written rules without a check, and themes that came up three or more times in the review threads of the last 30 merged changes. Keep those a program can decide from files and diff. If the `determinism-discovery` skill is installed, tell the user to run it: its report replaces this paragraph.
 
 Done when every check has all five fields, or the reason a time could not be taken, and every kind has a mark.
 
@@ -87,11 +87,13 @@ Write the draft `lanes.json` outside the repo and run it with `lanes.mjs --confi
 
 Show a table with one row per check: lane, command on a diff, command on the whole repo, what triggers it, measured time. Below it: the expected verdict (start-up and install from step 1 plus the draft's run), what moves out of the fast lane and which full-lane run still covers it, the health metrics if health is in, the order of changes from step 6, and what [references/merge-flow.md](references/merge-flow.md) suggests about the queue and the files where changes collide, as advice outside the build. Say that the health report ends with a link to this skill and that `"credit": false` removes it.
 
+Save the plan next to the measurements. Steps 6 and 7 take days or weeks: a later session reads that file and goes on from the first slice that is not merged, so tick each slice there.
+
 Done when the user says go.
 
 ## 6. Build
 
-Only the parts the user chose. One change per slice, each by the project's own commit and review rules. Read [references/platforms.md](references/platforms.md) before writing pipeline files.
+Only the parts the user chose. One change per slice, each by the project's own commit and review rules. Read [references/platforms.md](references/platforms.md) before writing pipeline files, for the runner's own shell and OS.
 
 1. **Fast lane.** Copy `scripts/` into the project: `ci/`, or `lanes/` when the project already has a `ci/`; then change the path in the templates and in `runAll`. Write `ci/lanes.json` from [assets/lanes.example.json](assets/lanes.example.json), ignore `reports/` in git, add the pipeline from [assets/github/](assets/github) or [assets/gitlab/](assets/gitlab). `node ci/lanes.mjs --list` prints what a diff would run. Keep the old jobs required and run both until they agree on ten changes, enough to meet each kind of diff once (with few changes: on the planted breaks of step 7); then make the lane required and delete the old jobs. A project whose build tool already finds what a change affects keeps it as the engine: one check calls that command.
 2. **Full lane** on its schedule, skipping a commit that is already green. When a push to the trunk publishes a release, the release [waits for this lane](references/platforms.md#a-release-waits-for-the-checks) from the same change on: otherwise what left the fast lane ships untested.

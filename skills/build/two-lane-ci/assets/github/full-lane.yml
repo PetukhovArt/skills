@@ -28,6 +28,7 @@ jobs:
       - name: Is this commit already green?
         id: seen
         if: github.event_name == 'schedule'
+        shell: bash
         run: |
           if node ci/forge.mjs green "$GITHUB_SHA"; then echo "green=true" >> "$GITHUB_OUTPUT"; fi
         env:

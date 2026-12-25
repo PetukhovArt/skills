@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { openForge } from './forge.mjs'
-import { matcher, RED_LINE, validate } from './lanes.mjs'
+import { isEntry, openForge, remoteOf } from './forge.mjs'
+import { LOW_HEALTH, matcher, RED_LINE, validate } from './lanes.mjs'
 
 const HELP = `Watches the full lane: reports a red trunk in an issue and, when allowed, has an agent fix it.
 
@@ -74,8 +74,12 @@ export const decide = ({ latest, issue, openFixes, settings }) => {
 const plain = text => text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '')
 
 export const redChecksIn = text => {
-  const found = [...plain(text).matchAll(new RegExp(`${RED_LINE} (\\[.*?\\])`, 'g'))].at(-1)
-  return found ? JSON.parse(found[1]) : []
+  const found = [...plain(text).matchAll(new RegExp(`${RED_LINE} (\\["[^\\]]*"\\])`, 'g'))].at(-1)
+  try {
+    return found ? JSON.parse(found[1]) : []
+  } catch {
+    return []
+  }
 }
 
 const git = (args, cwd, env = {}) => {
@@ -140,9 +144,17 @@ const investigate = async (forge, latest, runs) => {
   return {
     jobs: jobs.map((job, i) => ({ name: job.name, url: job.url, log: logs[i] })),
     checks: [...new Set(logs.flatMap(redChecksIn))],
+    lowHealth: logs.some(text => text.includes(LOW_HEALTH)),
     lastGreen,
     suspects,
   }
+}
+
+const causeOf = ({ jobs, checks, lowHealth }) => {
+  if (!jobs.length) return 'No job is red, so no check failed: a runner was lost or never came. Run the lane again.'
+  if (checks.length) return `Red checks: ${checks.join(', ')}.`
+  if (lowHealth) return 'No check is red: the health score is under its minimum.'
+  return 'No red check is named in the log, so a job broke outside the lane runner.'
 }
 
 const reportBody = ({ latest, branch, found, settings }) => {
@@ -151,9 +163,7 @@ const reportBody = ({ latest, branch, found, settings }) => {
     seenMark(latest.sha),
     `The [full lane](${latest.url}) is red on \`${branch}\` at ${short(latest.sha)}.`,
     '',
-    found.jobs.length
-      ? `Red checks: ${found.checks.join(', ') || 'none named in the log, so a job broke outside the lane runner'}.`
-      : 'No job is red, so no check failed: a runner was lost or never came. Run the lane again.',
+    causeOf(found),
     '',
     ...found.jobs.map(job => `- [${job.name}](${job.url})`),
     '',
@@ -216,18 +226,29 @@ const stageFix = (dir, sha, untrackedBefore) => {
   return git(['diff', '--cached', '--name-only', sha], dir).split('\n').filter(Boolean)
 }
 
-const fix = async ({ forge, root, branch, latest, found, settings }) => {
+const slashes = path => path.replaceAll('\\', '/')
+
+const insideRepo = (root, path) => {
+  const inside = slashes(relative(root, path))
+  return inside.startsWith('..') || isAbsolute(inside) ? null : inside
+}
+
+const agentCommand = (agent, prompt) =>
+  agent.includes('{prompt}') ? agent.replaceAll('{prompt}', prompt) : `${agent} "${prompt}"`
+
+const fix = async ({ forge, root, configFile, branch, latest, found, settings }) => {
   const stop = (why, extra = '') => ({ fixed: false, text: [why, extra].filter(Boolean).join('\n\n') })
-  if (!found.checks.length) return stop('No red check is named in the log, so there is nothing to reproduce. A person has to look.')
+  if (!found.checks.length) return stop(`${causeOf(found)} There is nothing to reproduce, a person has to look.`)
   const fixBranch = `${BRANCH_PREFIX}${short(latest.sha)}`
   const workspace = openWorkspace(root, fixBranch, latest.sha)
   const { home, dir } = workspace
-  const lanes = `node ${relative(root, join(HERE, 'lanes.mjs')).replaceAll('\\', '/')} --reports "${join(home, 'reports').replaceAll('\\', '/')}"`
+  const [runner, config] = [join(HERE, 'lanes.mjs'), configFile].map(path => insideRepo(root, path) ?? slashes(path))
+  const lanes = `node "${runner}" --config "${config}" --reports "${slashes(join(home, 'reports'))}"`
   const redLane = `${lanes} --lane full --only ${found.checks.join(',')}`
-  const run = (command, options) => shell(command, { cwd: dir, minutes: settings.timeoutMinutes, ...options })
+  const run = (command, env = agentEnv()) => shell(command, { cwd: dir, env, minutes: settings.timeoutMinutes })
   try {
     if (settings.setup) {
-      const setup = await run(settings.setup)
+      const setup = await run(settings.setup, process.env)
       if (!setup.ok) return stop('The setup command failed, so nothing was tried.', details('Setup output', tail(setup.output)))
     }
 
@@ -247,17 +268,17 @@ const fix = async ({ forge, root, branch, latest, found, settings }) => {
     const known = { branch, sha: latest.sha, checks, reproduce: redLane, failure, lastGreen: lastGreen?.sha, suspects }
     writeFileSync(facts, JSON.stringify(known, null, 2))
     const brief = settings.brief ? join(root, settings.brief) : join(HERE, 'fixer-brief.md')
-    const paths = [brief, facts].map(path => path.replaceAll('\\', '/'))
+    const paths = [brief, facts].map(slashes)
     const untrackedBefore = untracked(dir)
     log('starting the agent')
-    const agent = await run(`${settings.agent} "Follow the brief in ${paths[0]}. The facts are in ${paths[1]}."`, { env: agentEnv() })
+    const agent = await run(agentCommand(settings.agent, `Follow the brief in ${paths[0]}. The facts are in ${paths[1]}.`))
     writeFileSync(join(home, 'agent.log'), agent.output)
     if (agent.late) return stop(`The agent was stopped after ${settings.timeoutMinutes} minutes.`, details('Agent output', tail(agent.output)))
 
     const files = stageFix(dir, latest.sha, untrackedBefore)
     if (!files.length) return stop('The agent changed nothing.', details('Agent output', tail(agent.output)))
-    const patch = () => details('The rejected patch', git(['diff', '--cached', latest.sha], dir).slice(0, MAX_PATCH))
-    const guarded = matcher([...ALWAYS_PROTECTED, `${relative(root, HERE).replaceAll('\\', '/')}/**`, ...settings.protected])
+    const patch = (base = latest.sha) => details('The rejected patch', git(['diff', '--cached', base], dir).slice(0, MAX_PATCH))
+    const guarded = matcher([...ALWAYS_PROTECTED, `${dirname(runner)}/**`, config, ...settings.protected])
     const touched = files.filter(guarded)
     if (touched.length) return stop(`The fix edits files that decide what is checked: ${touched.join(', ')}. A person has to decide.`, patch())
     if (files.length > settings.maxFiles) return stop(`The fix touches ${files.length} files, more than ${settings.maxFiles}.`, patch())
@@ -268,7 +289,7 @@ const fix = async ({ forge, root, branch, latest, found, settings }) => {
     const verify = async base => {
       for (const command of [redLane, `${lanes} --lane fast --base ${base}`]) {
         const result = await run(command)
-        if (!result.ok) return stop(`The fix does not pass \`${command}\`.`, `${details('Output', tail(result.output))}\n\n${patch()}`)
+        if (!result.ok) return stop(`The fix does not pass \`${command}\`.`, `${details('Output', tail(result.output))}\n\n${patch(base)}`)
       }
       return null
     }
@@ -276,9 +297,9 @@ const fix = async ({ forge, root, branch, latest, found, settings }) => {
     const rejected = await verify(latest.sha)
     if (rejected) return rejected
 
-    const push = target => git(['push', '--quiet', 'origin', `HEAD:refs/heads/${target}`], dir, forge.pushEnv())
+    const push = target => git(['push', '--quiet', remoteOf(root), `HEAD:refs/heads/${target}`], dir, forge.pushEnv())
     if (settings.mode === 'push') {
-      git(['fetch', '--quiet', 'origin', branch], dir, forge.pushEnv())
+      git(['fetch', '--quiet', remoteOf(root), branch], dir, forge.pushEnv())
       const head = git(['rev-parse', 'FETCH_HEAD'], dir)
       try {
         if (head !== latest.sha) {
@@ -313,12 +334,12 @@ const fix = async ({ forge, root, branch, latest, found, settings }) => {
   }
 }
 
-const watchBranch = async ({ forge, root, branch, config, settings, dryRun }) => {
+const watchBranch = async ({ forge, root, configFile, branch, config, settings, dryRun }) => {
   const runs = await forge.runs({ name: config.fullLane, branch, limit: 30 })
   const latest = runs.find(run => ['green', 'red'].includes(run.state))
   const title = issueTitle(branch)
   let issue = await forge.openIssue(settings.label, title)
-  const openFixes = latest?.state === 'red' ? await forge.openChanges(BRANCH_PREFIX) : []
+  const openFixes = latest?.state === 'red' ? await forge.openChanges(BRANCH_PREFIX, branch) : []
   const step = decide({ latest, issue, openFixes, settings })
   log(`${branch}: ${latest ? `${latest.state} at ${short(latest.sha)}` : 'no finished full lane'}, ${step}`)
   if (dryRun || ['idle', 'known', 'waiting'].includes(step)) return
@@ -334,7 +355,7 @@ const watchBranch = async ({ forge, root, branch, config, settings, dryRun }) =>
   log(`${branch}: ${issue.url}`)
   if (step === 'report') return
   await forge.commentIssue(issue.id, `${attemptMark(latest.sha)}\nTrying to fix ${short(latest.sha)}.`)
-  const result = await fix({ forge, root, branch, latest, found, settings }).catch(error => ({
+  const result = await fix({ forge, root, configFile, branch, latest, found, settings }).catch(error => ({
     fixed: false,
     text: `The attempt broke: ${error.message.split('\n')[0]}`,
   }))
@@ -354,13 +375,14 @@ const main = async () => {
   if (values.help) return console.log(HELP)
   const config = validate(JSON.parse(readFileSync(values.config, 'utf8')))
   const settings = settingsOf(config)
-  const root = git(['rev-parse', '--show-toplevel'], HERE)
+  const configFile = realpathSync(values.config)
+  const root = realpathSync(git(['rev-parse', '--show-toplevel'], dirname(configFile)))
   if (settings.brief && !existsSync(join(root, settings.brief))) throw new Error(`no brief at ${settings.brief}`)
   const forge = openForge(process.env, root)
   const tick = async () => {
-    git(['fetch', '--quiet', 'origin', ...settings.branches], root, forge.pushEnv())
+    if (!values['dry-run']) git(['fetch', '--quiet', remoteOf(root), ...settings.branches], root, forge.pushEnv())
     for (const branch of settings.branches)
-      await watchBranch({ forge, root, branch, config, settings, dryRun: values['dry-run'] })
+      await watchBranch({ forge, root, configFile, branch, config, settings, dryRun: values['dry-run'] })
   }
   if (!values.every) return tick()
   const minutes = Number(values.every)
@@ -371,7 +393,7 @@ const main = async () => {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+if (isEntry(import.meta.url))
   await main().catch(error => {
     console.error(`sentinel: ${error.message}`)
     process.exitCode = 1

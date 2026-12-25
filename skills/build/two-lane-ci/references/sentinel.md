@@ -7,14 +7,14 @@
 - [Settings](#settings)
 - [Safety](#safety)
 
-`node ci/sentinel.mjs` makes one round; `--every <minutes>` repeats it; `--dry-run` prints the decision and changes nothing. All state is on the forge (the issue, its comments, the fix branch), so rounds can run from anywhere, but only from one place at a time.
+`node ci/sentinel.mjs` makes one round; `--every <minutes>` repeats it; `--dry-run` prints the decision and changes nothing, on the forge or in the clone. All state is on the forge (the issue, its comments, the fix branch), so rounds can run from anywhere, but only from one place at a time.
 
 ## What one round does
 
 1. Takes the latest finished full lane of each branch in `branches`.
 2. Green: closes the open issue, if there is one.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
-   A run without a red job (a lost runner) gets an issue that says so, and no agent.
+   A run without a red check (a lost runner, a health score under its minimum) gets an issue that says so, and no agent.
 4. Runs the red checks at that commit in a separate worktree. **If they pass, no agent starts**: the failure is a flake or a difference between machines, and the issue says so.
 5. Starts the agent with [fixer-brief.md](../scripts/fixer-brief.md).
 6. Checks the result: it changed something, touched no protected file, stayed under `maxFiles`, passes the red checks and the fast lane.
@@ -39,7 +39,7 @@ A sentinel on Linux cannot repeat a failure of a Windows build. Run it on the OS
 
 ## The agent command
 
-Any command-line agent that takes the prompt as its last argument, edits files without asking, and exits. Check each flag against the installed version:
+Any command-line agent that edits files without asking and exits. The prompt is added as the last argument; when the agent wants it elsewhere, put `{prompt}` there, in quotes: `<agent> --message "{prompt}" --yes`. Check each flag against the installed version:
 
 - `claude -p --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(node:*) Bash(<build tool>:*)" --effort high`, with one entry per program the checks call (a flag that takes one value goes last, so the prompt is not read as one more tool);
 - `codex exec --sandbox workspace-write`.
@@ -69,7 +69,7 @@ Put into `protected` everything that decides what is checked: linter and test co
 
 ## Safety
 
-- The agent runs without `GITHUB_TOKEN`, `GH_TOKEN`, `GITLAB_TOKEN` and `CI_JOB_TOKEN`; the sentinel publishes. On a personal machine the agent can still reach a signed-in `gh` or `glab`, so leave them out of its allowed commands.
+- The agent and the checks that judge its work run without `GITHUB_TOKEN`, `GH_TOKEN`, `GITLAB_TOKEN` and `CI_JOB_TOKEN`; only `setup` sees them, before the agent starts, and the sentinel publishes. On a personal machine the agent can still reach a signed-in `gh` or `glab`, so leave them out of its allowed commands.
 - Set `persist-credentials: false` on the checkout, or git keeps a token the agent can use.
 - Titles of changes and log text reach the agent's prompt files. They come from merged code; still, a public repository should stay in `notify` or `pr`.
 - To stop it: disable the workflow or the schedule. A half-done attempt leaves an issue comment and, at worst, a folder in the system's temp directory.

@@ -2,52 +2,53 @@
   "trunk": "main",
   "fullLane": "full-lane.yml",
   "budget": 120,
-  "runAll": ["<lock files>", "<build and check configs>", "<pipeline files>", "ci/**"],
+  "runAll": ["<<lock files>>", "<<build and check configs>>", "<<pipeline files>>", "ci/**"],
   "checks": [
     {
       "name": "lint",
-      "run": "<linter> {files}",
-      "all": "<linter> <every source folder>",
-      "when": ["<source globs>"],
+      "run": "<<linter>> {files}",
+      "all": "<<linter>> <<every source folder>>",
+      "when": ["<<source globs>>"],
       "perFile": true
     },
     {
       "name": "architecture",
-      "run": "<dependency checker> <its option for a base commit> {base}",
-      "all": "<dependency checker>",
-      "when": ["<source globs>"]
+      "run": "<<dependency checker>> <<its option for a base commit>> {base}",
+      "all": "<<dependency checker>>",
+      "when": ["<<source globs>>"]
     },
     {
       "name": "compile",
-      "run": "<compiler or type checker, with its cache on>",
-      "when": ["<source globs>"],
+      "run": "<<compiler or type checker, with its cache on>>",
+      "when": ["<<source globs>>"],
       "lock": "build"
     },
     {
       "name": "billing-tests",
-      "run": "<test runner> billing",
+      "run": "<<test runner>> billing",
       "when": ["billing/**", "shared/**", "!**/*.md"],
       "lock": "build"
     },
     {
       "name": "new-clones",
-      "run": "<clone detector> <its option for a base commit> {base}",
-      "all": "<clone detector>",
-      "when": ["<source globs>"],
+      "run": "<<clone detector>> <<its option for a base commit>> {base}",
+      "all": "<<clone detector>>",
+      "when": ["<<source globs>>"],
       "lanes": ["fast"],
+      "perFile": true,
       "report": true,
-      "metric": { "count": "<pattern of a line that reports a new clone>", "good": 0, "bad": 5 }
+      "metric": { "count": "<<pattern of a line that reports a new clone>>", "good": 0, "bad": 5 }
     },
     {
       "name": "release-build",
-      "run": "<release build>",
+      "run": "<<release build>>",
       "lanes": ["full"],
       "lock": "build"
     }
   ],
   "sentinel": {
     "mode": "notify",
-    "setup": "<install command for a fresh checkout>",
-    "protected": ["<build and check configs>", "<baselines>"]
+    "setup": "<<install command for a fresh checkout>>",
+    "protected": ["<<build and check configs>>", "<<baselines>>"]
   }
 }

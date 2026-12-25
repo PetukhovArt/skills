@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'build', 'two-lane-ci', 'scripts')
 const CI_VARIABLES = /^(CI|GITHUB_|GITLAB_|GH_|FORGE)/
@@ -186,9 +186,46 @@ test('the example config is refused until every placeholder is replaced', async 
   const { root } = project({ 'ci/lanes.json': example })
   const result = await run(root, 'lanes.mjs', ['--list'])
   assert.equal(result.code, 2)
-  assert.match(result.output, /<source globs> is still a placeholder/)
-  write(root, { 'ci/lanes.json': example.replace(/<[^<>"]+>/g, 'true') })
+  assert.match(result.output, /<<source globs>> is still a placeholder/)
+  write(root, { 'ci/lanes.json': example.replace(/<<[^<>"]+>>/g, '(true)') })
   assert.equal((await run(root, 'lanes.mjs', ['--list'])).code, 0)
+})
+
+test('a lane never goes green because it was started or configured in an unusual way', async t => {
+  const red = { trunk: 'main', checks: [{ name: 'gate', run: 'node -e "process.exit(1)"' }] }
+
+  await t.test('scripts reached through a link still run', async () => {
+    const { root } = project({ 'ci/lanes.json': red })
+    renameSync(join(root, 'ci'), join(root, 'real'))
+    symlinkSync(join(root, 'real'), join(root, 'ci'), 'junction')
+    assert.equal((await run(root, 'lanes.mjs', ['--lane', 'full'])).code, 1)
+  })
+  await t.test('a metric without a number fails the minimum', async () => {
+    const metric = { number: 'coverage=(\\S+)', good: 90, bad: 50 }
+    const checks = [{ name: 'coverage', run: 'node -p "\'coverage=none\'"', report: true, metric }]
+    const { root } = project({ 'ci/lanes.json': { trunk: 'main', health: { min: 8 }, checks } })
+    const result = await run(root, 'lanes.mjs', ['--lane', 'full'])
+    assert.equal(result.code, 1, result.output)
+    assert.match(result.output, /LANES_LOW_HEALTH 0/)
+  })
+  await t.test('a metric that cannot give a number is refused', async () => {
+    const checks = [{ name: 'clones', run: 'x', metric: { number: '\\d+ clones', good: 0, bad: 5, weight: 0 } }]
+    const { root } = project({ 'ci/lanes.json': { trunk: 'main', checks } })
+    const result = await run(root, 'lanes.mjs', [])
+    assert.equal(result.code, 2)
+    assert.match(result.output, /needs a group/)
+    assert.match(result.output, /"weight" is a number above 0/)
+  })
+  await t.test('exclusions alone mean everything else, and a deletion widens a {base} check', async () => {
+    const checks = [{ name: 'layers', run: `${ECHO} {base}`, all: `${ECHO} everything`, when: ['!**/*.md'] }]
+    const { root } = project({ ...ECHO_FILE, 'src/a.ts': '1', 'src/b.ts': '1', 'ci/lanes.json': { trunk: 'main', checks } })
+    write(root, { 'src/a.ts': '2' })
+    assert.equal((await run(root, 'lanes.mjs', [])).code, 0)
+    assert.equal(byName(root).layers.mode, 'diff')
+    rmSync(join(root, 'src/b.ts'))
+    assert.equal((await run(root, 'lanes.mjs', [])).code, 0)
+    assert.equal(byName(root).layers.mode, 'all')
+  })
 })
 
 test('checks that share a lock never overlap', async () => {
@@ -284,7 +321,10 @@ const fakeGithub = async state => {
     ['GET', /^compare\//, () => ({ commits: [] })],
     ['GET', /^issues\?/, () => state.issues.filter(issue => issue.state === 'open')],
     ['GET', /^issues\/1\/comments/, () => state.comments.map(body => ({ body }))],
-    ['GET', /^pulls\?/, () => state.pulls.map(pull => ({ head: { ref: pull.head }, html_url: 'pull' }))],
+    ['GET', /^pulls\?/, (_, path) =>
+      state.pulls
+        .filter(pull => pull.base === new URLSearchParams(path.split('?')[1]).get('base'))
+        .map(pull => ({ head: { ref: pull.head }, html_url: 'pull' }))],
     ['POST', /^issues$/, body => state.issues.push({ number: 1, state: 'open', html_url: 'issue', ...body }) && state.issues[0]],
     ['POST', /^issues\/1\/comments/, body => state.comments.push(body.body) && {}],
     ['PATCH', /^issues\/1$/, body => Object.assign(state.issues[0], body)],
@@ -327,7 +367,7 @@ const AGENTS = {
   cheating: agentThatWrites('test/sum.mjs', ''),
 }
 
-const redProject = (agent, { settings = {}, source = sumWith('-') } = {}) => {
+const redProject = (agent, { settings = {}, source = sumWith('-'), ...top } = {}) => {
   const place = project({
     'src/sum.mjs': source,
     'test/sum.mjs': SUM_TEST,
@@ -337,6 +377,7 @@ const redProject = (agent, { settings = {}, source = sumWith('-') } = {}) => {
       fullLane: 'full-lane.yml',
       checks: [{ name: 'tests', run: 'node test/sum.mjs' }],
       sentinel: { mode: 'pr', agent: 'node agent.mjs', protected: ['test/**'], ...settings },
+      ...top,
     },
   })
   const sha = git(place.root, 'rev-parse', 'HEAD')
@@ -398,10 +439,58 @@ test('the sentinel leaves the trunk alone when it cannot prove the fix', async t
     ['a fix that is still red', ['wrong'], /does not pass/],
     ['a fix that edits a protected test', ['cheating'], /test\/sum\.mjs/],
     ['a failure outside the lane runner', ['good', { log: 'runner lost' }], /nothing to reproduce/],
+    ['a log that only looks like a list of red checks', ['good', { log: 'LANES_RED [not json]' }], /outside the lane runner/],
+    ['a health score under its minimum', ['good', { log: 'LANES_LOW_HEALTH 3 is under the minimum of 8' }], /health score is under/],
     ['a failure that does not repeat', ['cheating', { source: sumWith('+') }], /No agent was started/],
   ]
   for (const [name, input, expected] of cases)
     await t.test(name, async () => assert.match(await outcome(...input), expected))
+})
+
+test('the sentinel works from another folder, with a remote of any name and a fix open elsewhere', async () => {
+  const { home, root, state } = redProject('good', { settings: { agent: 'node agent.mjs --message "{prompt}" --yes' } })
+  git(root, 'remote', 'rename', 'origin', 'company')
+  renameSync(join(root, 'ci', 'lanes.json'), join(root, 'lanes.json'))
+  commit(root, 'config outside ci')
+  git(root, 'push', '--quiet', 'company', 'main')
+  state.runs[0].head_sha = git(root, 'rev-parse', 'HEAD')
+  state.pulls.push({ head: 'sentinel/deadbeef', base: 'release/1.0' })
+  cpSync(SCRIPTS, join(home, 'skill', 'ci'), { recursive: true })
+  const forge = await fakeGithub(state)
+  try {
+    const { output } = await run(join(home, 'skill'), 'sentinel.mjs', ['--config', join(root, 'lanes.json')], forge.env)
+    assert.equal(state.pulls.length, 2, output + state.comments.join('\n'))
+  } finally {
+    forge.close()
+  }
+})
+
+test('on GitLab a full lane is found behind many sentinel pipelines, and a red pipeline is not lost', async () => {
+  const at = minute => new Date(Date.UTC(2026, 0, 5, 10, minute)).toISOString()
+  const pipeline = (id, name, status, sha = 'a') => ({ id, name, status, sha, source: 'push', created_at: at(0) })
+  const listed = [
+    ...Array.from({ length: 250 }, (_, i) => pipeline(1000 - i, 'Sentinel', 'success')),
+    pipeline(3, 'Full lane', 'failed'),
+    pipeline(2, 'Extended', 'failed', 'b'),
+    pipeline(1, 'CI', 'success', 'b'),
+  ]
+  const server = createServer((request, response) => {
+    const { pathname, searchParams } = new URL(request.url, 'http://localhost')
+    const page = Number(searchParams.get('page') ?? 1)
+    response.end(JSON.stringify(pathname.endsWith('/pipelines') ? listed.slice((page - 1) * 100, page * 100) : []))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const { openForge } = await import(pathToFileURL(join(SCRIPTS, 'forge.mjs')).href)
+    const env = { FORGE: 'gitlab', CI_PROJECT_ID: '1', CI_SERVER_URL: 'http://localhost', GITLAB_TOKEN: 'x' }
+    const forge = openForge({ ...env, CI_API_V4_URL: `http://127.0.0.1:${server.address().port}` })
+    assert.deepEqual((await forge.runs({ name: 'Full lane', branch: 'main' })).map(({ id }) => id), [3])
+    const { pickCommits } = await import(pathToFileURL(join(SCRIPTS, 'stats.mjs')).href)
+    const runs = (await forge.runs({ limit: 1000 })).filter(({ sha }) => sha === 'b')
+    assert.deepEqual(pickCommits(runs, 10, true)[0].map(({ state }) => state), ['red', 'green'])
+  } finally {
+    server.close()
+  }
 })
 
 test('the sentinel pushes to the trunk only in push mode', async () => {

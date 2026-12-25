@@ -3,8 +3,10 @@ import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+
+import { isEntry, recentGreen, remoteOf } from './forge.mjs'
 
 const HELP = `Runs the checks of lanes.json that a change can break, or all of them.
 
@@ -16,12 +18,14 @@ node lanes.mjs [options]
   --base <commit>     compare with this commit instead of the detected one
   --jobs <n>          checks at once
   --config <file>     lanes.json next to this script by default
+  --skip-if-green     on a scheduled run, stop when this commit is already green
   --reports <folder>  where lanes.md and lanes.json go, reports/ by default
 
 Exit code: 0 green, 1 red, 2 a broken config or option.`
 
 export const MARKER = '<!-- two-lane-ci -->'
 export const RED_LINE = 'LANES_RED'
+export const LOW_HEALTH = 'LANES_LOW_HEALTH'
 
 const HOME = 'https://github.com/PetukhovArt/skills'
 const LANES = ['fast', 'full']
@@ -76,7 +80,8 @@ const globToRegExp = glob => {
 export const matcher = globs => {
   const wanted = globs.filter(glob => !glob.startsWith('!')).map(globToRegExp)
   const unwanted = globs.filter(glob => glob.startsWith('!')).map(glob => globToRegExp(glob.slice(1)))
-  return file => wanted.some(rule => rule.test(file)) && !unwanted.some(rule => rule.test(file))
+  const any = !wanted.length && unwanted.length > 0
+  return file => (any || wanted.some(rule => rule.test(file))) && !unwanted.some(rule => rule.test(file))
 }
 
 const unknownKeys = (object, known) => Object.keys(object).filter(key => !known.includes(key))
@@ -86,6 +91,15 @@ const metricProblems = metric => {
   if (Boolean(metric.count) === Boolean(metric.number)) problems.push('a metric has either "count" or "number"')
   if (typeof metric.good !== 'number' || typeof metric.bad !== 'number' || metric.good === metric.bad)
     problems.push('a metric needs two different numbers, "good" and "bad"')
+  if (metric.weight !== undefined && !(metric.weight > 0)) problems.push('"weight" is a number above 0')
+  for (const key of ['count', 'number'].filter(name => metric[name])) {
+    try {
+      const groups = new RegExp(`${metric[key]}|`).exec('').length - 1
+      if (key === 'number' && !groups) problems.push('"number" needs a group in brackets around the value')
+    } catch (error) {
+      problems.push(`"${key}": ${error.message}`)
+    }
+  }
   return problems
 }
 
@@ -93,7 +107,7 @@ const stringsIn = value =>
   typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : []
 
 const unfilledIn = config =>
-  new Set(stringsIn(config).flatMap(text => text.match(/<[a-z](?:[^<>|&]*[^\s<>|&])?>/g) ?? []))
+  new Set(stringsIn(config).flatMap(text => text.match(/<<[^<>]+>>/g) ?? []))
 
 const checkProblems = check => {
   const problems = unknownKeys(check, CHECK_KEYS).map(key => `unknown key "${key}"`)
@@ -137,13 +151,12 @@ export const planCheck = (check, { change, runAll = [] }) => {
   const files = change.files.filter(wanted)
   const deleted = check.perFile ? [] : change.deleted.filter(wanted)
   if (!files.length && !deleted.length) return { mode: 'skip', why: 'no matching change' }
-  if (check.run.includes('{files}')) {
-    if (deleted.length) return whole(`${deleted[0]} was deleted`)
-    if (files.some(file => UNSAFE_NAME.test(file))) return whole('a file name is not safe to pass to a shell')
-  }
+  if (deleted.length) return whole(`${deleted[0]} was deleted`)
+  if (check.run.includes('{files}') && files.some(file => UNSAFE_NAME.test(file)))
+    return whole('a file name is not safe to pass to a shell')
   const command = commandFor(check, files, change.base)
   if (command.length > MAX_COMMAND) return whole(`${files.length} files do not fit one command line`)
-  return { mode: 'diff', why: `${files.length + deleted.length} matching`, command }
+  return { mode: 'diff', why: `${files.length} matching`, command }
 }
 
 const readEvent = env => {
@@ -158,7 +171,7 @@ const present = ref => {
   const resolve = () => tryGit('rev-parse', '--verify', '--quiet', `${ref}^{commit}`)
   const sha = resolve()
   if (sha || !/^[0-9a-f]{40}$/.test(ref)) return sha
-  tryGit('fetch', '--quiet', '--no-tags', '--depth=1', 'origin', ref)
+  tryGit('fetch', '--quiet', '--no-tags', '--depth=1', remoteOf(), ref)
   return resolve()
 }
 
@@ -179,7 +192,7 @@ const findBase = (env, trunk, flag) => {
   const event = readEvent(env)
   const named = event.merge_group?.base_sha ?? event.pull_request?.base?.sha ?? env.CI_MERGE_REQUEST_DIFF_BASE_SHA
   if (named) return present(named)
-  return tryGit('merge-base', 'HEAD', `origin/${trunk}`) || tryGit('merge-base', 'HEAD', trunk)
+  return tryGit('merge-base', 'HEAD', `${remoteOf()}/${trunk}`) || tryGit('merge-base', 'HEAD', trunk)
 }
 
 export const parseNameStatus = raw => {
@@ -257,7 +270,8 @@ export const measure = (metric, { code, output }) => {
   const text = plain(output)
   if (metric.number) {
     const found = new RegExp(metric.number, 'm').exec(text)
-    return found ? Number(found[1]) : null
+    const value = Number(found?.[1] || NaN)
+    return Number.isFinite(value) ? value : null
   }
   const rule = new RegExp(metric.count)
   const value = text.split(/\r?\n/).filter(line => rule.test(line)).length
@@ -381,6 +395,15 @@ const pickChecks = (config, lane, only) => {
   return inLane.filter(check => !only || only.includes(check.name))
 }
 
+const alreadyGreen = async config => {
+  const { GITHUB_EVENT_NAME, CI_PIPELINE_SOURCE } = process.env
+  if (![GITHUB_EVENT_NAME, CI_PIPELINE_SOURCE].includes('schedule')) return false
+  return recentGreen(git('rev-parse', 'HEAD').trim(), config.fullLane).catch(error => {
+    console.log(`cannot tell whether this commit is green, running: ${error.message}`)
+    return false
+  })
+}
+
 const main = async () => {
   const { values } = parseArgs({
     options: {
@@ -390,6 +413,7 @@ const main = async () => {
       jobs: { type: 'string' },
       config: { type: 'string', default: join(dirname(fileURLToPath(import.meta.url)), 'lanes.json') },
       reports: { type: 'string', default: 'reports' },
+      'skip-if-green': { type: 'boolean' },
       list: { type: 'boolean' },
       help: { type: 'boolean' },
     },
@@ -405,6 +429,8 @@ const main = async () => {
     plans.forEach((plan, i) => console.log(`${plan.mode.padEnd(5)} ${checks[i].name}: ${plan.command ?? plan.why}`))
     return
   }
+
+  if (values['skip-if-green'] && (await alreadyGreen(config))) return
 
   stopChildrenOnExit()
   const started = Date.now()
@@ -437,13 +463,13 @@ const main = async () => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown)
 
   console.log(`\n${title(report)}`)
-  const low = health !== null && health < (config.health?.min ?? 0)
+  const low = health !== null && !(health >= (config.health?.min ?? 0))
   if (red.length) console.log(`${RED_LINE} ${JSON.stringify(red)}`)
-  else if (low) console.log(`Health is under the minimum of ${config.health.min}`)
+  else if (low) console.log(`${LOW_HEALTH} ${health} is under the minimum of ${config.health.min}`)
   if (red.length || low) process.exitCode = 1
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+if (isEntry(import.meta.url))
   await main().catch(error => {
     const expected = error instanceof ConfigError || error.code?.startsWith('ERR_PARSE_ARGS')
     console.error(expected ? `lanes: ${error.message}` : error)

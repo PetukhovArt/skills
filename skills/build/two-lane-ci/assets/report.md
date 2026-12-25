@@ -6,7 +6,7 @@
 
 ## What it is worth
 
-- Waiting: <merges per working day> changes a day x <minutes saved per verdict> x <verdicts per change> = <hours a week the team waits less>.
+- Waiting: <merges per working day> changes a day x <verdicts per change> x <minutes saved per verdict> x 5 days / 60 = <hours a week the team waits less>.
 - Runners: <runner time per verdict before and after> x <verdicts a month> = <hours a month>, <price if the user gave one>.
 
 ## What is checked now

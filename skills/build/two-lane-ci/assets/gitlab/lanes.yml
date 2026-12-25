@@ -20,7 +20,7 @@ workflow:
         LANE: full
         PIPELINE_NAME: 'Full lane'
 
-stages: [verdict]
+stages: [verdict, comment]
 
 .lane:
   stage: verdict
@@ -41,7 +41,21 @@ fast-lane:
   timeout: 15 minutes
   script:
     - node ci/lanes.mjs --lane fast
-  after_script:
+
+# In a job of its own, so that the checks never see its token.
+comment:
+  stage: comment
+  image: node:24
+  rules:
+    - if: $LANE == "fast"
+      when: always
+  needs: [fast-lane]
+  interruptible: true
+  allow_failure: true
+  environment:
+    name: lane-comment
+    action: access
+  script:
     - node ci/forge.mjs comment reports/lanes.md
 
 full-lane:
@@ -49,10 +63,11 @@ full-lane:
   rules:
     - if: $LANE == "full"
   timeout: 1 hour
+  environment:
+    name: full-lane
+    action: access
   script:
-    - |
-      if [ "$CI_PIPELINE_SOURCE" = "schedule" ] && node ci/forge.mjs green "$CI_COMMIT_SHA"; then exit 0; fi
-    - node ci/lanes.mjs --lane full
+    - node ci/lanes.mjs --lane full --skip-if-green
 
 sentinel:
   extends: .lane
@@ -61,6 +76,9 @@ sentinel:
   variables:
     GIT_DEPTH: 0
   resource_group: sentinel
+  environment:
+    name: sentinel
+    action: access
   timeout: 2 hours
   script:
     - node ci/sentinel.mjs

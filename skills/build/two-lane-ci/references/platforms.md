@@ -14,6 +14,10 @@ The pipeline file stays thin: checkout, toolchain, one `lanes.mjs` line. What ru
 
 **Few merges a day.** Run the full lane on each push to the trunk instead of on a schedule: the templates have the lines, commented out.
 
+**The runner's shell.** The templates are written for a POSIX shell. On a Windows runner GitHub needs `shell: bash` for the one step that has an `if` (the template sets it); GitLab runs PowerShell, and the template's lines are plain commands that work there.
+
+**A commit that is already green.** The scheduled full lane skips it when the last run on that commit is green and under 20 hours old. So a nightly run always does the work, and checks whose answer changes without a commit (vulnerabilities) are at most a day late.
+
 **A step that is an action or a service** (a composite action, a container, a benchmark that posts a comment) cannot be a `lanes.mjs` command. It stays a separate job, triggered by its own files, and is listed next to the lane in the plan.
 
 ## A project without Node
@@ -64,14 +68,27 @@ Template: [lanes.yml](../assets/gitlab/lanes.yml), included from `.gitlab-ci.yml
 - **One pipeline per push.** `workflow:rules` creates merge request pipelines and scheduled ones, and no branch pipeline for a feature branch.
 - **`interruptible: true`** on the fast lane together with `auto_cancel: on_new_commit: interruptible`: the default, `conservative`, stops cancelling once any uninterruptible job has started.
 - **Pipeline names.** `workflow:name` sets "Fast lane" and "Full lane"; `fullLane` in `lanes.json` holds the second one. The sentinel and the "already green" check find runs by it.
-- **Token.** `CI_JOB_TOKEN` can read merge request notes but not write them, and cannot list pipelines. Create a project access token with the `api` scope and store it as the masked variable `GITLAB_TOKEN`.
-- **Protected variables** are missing from pipelines of unprotected branches. The comment needs `GITLAB_TOKEN` in merge request pipelines, so leave that one masked but not protected, or give up the comment and keep the artifact.
+- **Tokens.** `CI_JOB_TOKEN` can read merge request notes but not write them, and cannot list pipelines. The checks run code from the change, so no token may be in their job. Create one project access token per job below and store each as a masked variable `GITLAB_TOKEN` with that **environment scope**; the template gives each job its environment, and `action: access` keeps it from counting as a deployment.
+
+  | Environment scope | Role and scope of the token | Protected variable |
+  |---|---|---|
+  | `lane-comment` | Reporter, `api` | no: merge request pipelines run on unprotected branches |
+  | `full-lane` | Reporter, `read_api`; without it every scheduled run does the work | yes |
+  | `sentinel` | Developer, `api` and `write_repository`; Maintainer when `push` mode writes to a protected trunk | yes |
+
+  Whoever can push a branch can edit the pipeline and read the first token, which is why its role is the lowest one that can comment. When even that is too much, delete the `comment` job: the report stays in the artifacts.
 - **Schedules** are created in the UI or by API, one per cadence and branch, each with the variable `LANE` (`full` or `sentinel`).
 - **"Pipelines must succeed"** in the merge request settings makes the fast lane required.
 - **Merged results pipelines and merge trains** test a merge commit; `lanes.mjs` then compares with its first parent.
 
 ## Other forges
 
-`lanes.mjs` needs only `git`: pass the base with `--base <target branch commit>` and it works on Bitbucket, Azure DevOps, Gitea, Forgejo, Jenkins or a plain server. Map five things to the platform: a run per change, cancel on a new push, a schedule, a required status, a place for `reports/lanes.md`.
+`lanes.mjs` needs only `git`: pass the base with `--base <target branch commit>` and it works on Bitbucket, Azure DevOps, Gitea, Forgejo, Jenkins or a plain server. Map five things to the platform: a run per change, cancel on a new push, a schedule, a required status, a place for `reports/lanes.md`. The skill's other parts then need these stand-ins:
 
-`forge.mjs` serves `stats.mjs`, the comment and the sentinel. To add a platform, write one more adapter with the same methods as `github` and `gitlab` in that file and run every method once against a test repository. Until it exists, use the lanes with the platform's own failure notifications and take the numbers of step 1 from its UI or API.
+| Part | Without an adapter |
+|---|---|
+| Measure | from the platform's API or its run list take, for the last 30 changes, the time from push to verdict, the job that ended last and the red share; write them to the file step 7 compares with |
+| Health comment | attach `reports/lanes.md` to the run, or post it with the platform's own command |
+| Sentinel | the platform's failure notification; the red checks are in the log line `LANES_RED [...]`, and `lanes.mjs --lane full --only <names>` repeats them |
+
+`forge.mjs` serves `stats.mjs`, the comment and the sentinel. To add a platform, write one more adapter with the same methods as `github` and `gitlab` in that file and run every method once against a test repository. Add the platform's token variables to `FORGE_TOKENS` and its pipeline files to `ALWAYS_PROTECTED` in `sentinel.mjs` in the same change: without them the agent sees the token and may edit the pipeline.

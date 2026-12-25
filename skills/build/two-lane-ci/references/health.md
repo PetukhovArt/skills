@@ -5,7 +5,7 @@
 - a red blocking check makes health 0;
 - otherwise health is 10 minus what the metrics cost, and each metric costs `10 × weight × (1 - score) / sum of weights`;
 - the score goes from 1 at `good` to 0 at `bad`, in a straight line;
-- a metric whose tool crashed or printed no number shows "no data" and scores 0;
+- a metric whose tool printed no number, or failed without a counted line, shows "no data" and scores 0. A failed tool that still printed a number is believed, because many tools fail on a finding;
 - a metric whose check was skipped is left out.
 
 ## A gate or a metric
@@ -30,7 +30,7 @@ Take `good` and `bad` from the project's own numbers. Run the metric on the last
 
 ## From a report to a gate
 
-1. Two weeks as a report. Read every score under 8 and ask whether the change deserved it. Fix the metric where it did not.
+1. Two weeks as a report. Read every score marked yellow or red (under 9) and ask whether the change deserved it. Fix the metric where it did not.
 2. Set `"health": { "min": <the score that separated the changes you would send back> }`.
 3. When a metric is always at `good`, turn it into a gate.
 

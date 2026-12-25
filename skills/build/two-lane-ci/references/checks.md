@@ -1,6 +1,6 @@
 # Checks: choosing them on the spot and following the diff
 
-This file names no tools on purpose. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
+This file names no tools on purpose; only architecture has a [list of candidates](architecture.md), because no standard tool covers it. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
 
 - [Choosing a tool](#choosing-a-tool)
 - [How a check follows the diff](#how-a-check-follows-the-diff)
@@ -62,16 +62,16 @@ A list to hold the project against, not a list to install.
 
 ## Writing lanes.json
 
-[lanes.example.json](../assets/lanes.example.json) shows the shape. Replace every `<...>` with what you chose above: `lanes.mjs` refuses a config that still has one.
+[lanes.example.json](../assets/lanes.example.json) shows the shape. Replace every `<<...>>` with what you chose above: `lanes.mjs` refuses a config that still has one.
 
 | Key of a check | Meaning |
 |---|---|
 | `name` | shown in the report; the sentinel uses it to repeat a red check |
 | `run` | the command, with `{files}` (changed files) or `{base}` (base commit) when it can follow the diff |
 | `all` | the command for the whole repo; required when `run` uses a placeholder |
-| `when` | globs that trigger it: `billing/**`, `!**/*.md`. Without it any change does |
+| `when` | globs that trigger it: `billing/**`, `!**/*.md`. Without it any change does; only exclusions mean everything else |
 | `lanes` | `["fast"]`, `["full"]`; both by default |
-| `perFile` | deleted files are ignored |
+| `perFile` | deleted files are ignored; also right for a tool that looks for additions, such as new clones. Without it a deleted file runs `all` |
 | `report` | never blocks |
 | `metric` | feeds the health score ([health.md](health.md)) |
 | `timeout` | seconds, 1800 by default |

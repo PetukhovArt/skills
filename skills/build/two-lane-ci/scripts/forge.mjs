@@ -1,11 +1,30 @@
 #!/usr/bin/env node
 import { execFile, execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const PAGE = 100
 const MAX_SUSPECTS = 15
+const MAX_PIPELINES = 2000
+const GREEN_LASTS_HOURS = 20
+
+export const isEntry = url => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url))
+  } catch {
+    return false
+  }
+}
+
+export const remoteOf = cwd => {
+  try {
+    const names = execFileSync('git', ['remote'], { cwd, encoding: 'utf8', stdio: 'pipe' }).split(/\s+/).filter(Boolean)
+    return names.length === 1 ? names[0] : 'origin'
+  } catch {
+    return 'origin'
+  }
+}
 
 export const parseRemote = url => {
   const trim = path => path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/, '')
@@ -18,7 +37,7 @@ export const parseRemote = url => {
 
 const originOf = cwd => {
   try {
-    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd, encoding: 'utf8', stdio: 'pipe' })
+    const url = execFileSync('git', ['remote', 'get-url', remoteOf(cwd)], { cwd, encoding: 'utf8', stdio: 'pipe' })
     return parseRemote(url.trim())
   } catch {
     return { host: '', path: '', server: '' }
@@ -56,12 +75,12 @@ const viaHttp = (root, headers) => async (method, route, body) => {
   return text
 }
 
-const pages = async (send, route, limit, pick = page => page) => {
+const pages = async (send, route, limit, { pick = page => page, keep = () => true, most = Infinity } = {}) => {
   const items = []
-  for (let page = 1; items.length < limit; page++) {
+  for (let page = 1; items.length < limit && page * PAGE <= most; page++) {
     const glue = route.includes('?') ? '&' : '?'
     const batch = pick(JSON.parse(await send('GET', `${route}${glue}per_page=${PAGE}&page=${page}`)))
-    items.push(...batch)
+    items.push(...batch.filter(keep))
     if (batch.length < PAGE) break
   }
   return items.slice(0, limit)
@@ -104,7 +123,7 @@ const github = (env, origin) => {
     runs: async ({ name, branch, change, limit = 30 }) => {
       const query = new URLSearchParams({ ...(branch && { branch }), ...(change && { event: 'pull_request' }) })
       const route = `actions/${name ? `workflows/${encodeURIComponent(name)}/` : ''}runs?${query}`
-      const found = await pages(send, route, limit, page => page.workflow_runs)
+      const found = await pages(send, route, limit, { pick: page => page.workflow_runs })
       return found.map(run => ({
         id: run.id,
         sha: run.head_sha,
@@ -117,7 +136,7 @@ const github = (env, origin) => {
       }))
     },
     jobs: async run => {
-      const found = await pages(send, `actions/runs/${run.id}/jobs?filter=latest`, 1000, page => page.jobs)
+      const found = await pages(send, `actions/runs/${run.id}/jobs?filter=latest`, 1000, { pick: page => page.jobs })
       return found.map(job => ({
         id: job.id,
         name: job.name,
@@ -163,8 +182,8 @@ const github = (env, origin) => {
     },
     commentIssue: (id, body) => send('POST', `issues/${id}/comments`, { body }),
     closeIssue: id => send('PATCH', `issues/${id}`, { state: 'closed' }),
-    openChanges: async prefix => {
-      const found = await pages(send, 'pulls?state=open', 300)
+    openChanges: async (prefix, base) => {
+      const found = await pages(send, `pulls?${new URLSearchParams({ state: 'open', base })}`, 300)
       return found.filter(pull => pull.head.ref.startsWith(prefix)).map(pull => ({ url: pull.html_url }))
     },
     createChange: async ({ branch, base, title, body }) => {
@@ -216,19 +235,18 @@ const gitlab = (env, origin) => {
         ...(branch && { ref: branch }),
         ...(change && { source: 'merge_request_event' }),
       })
-      const found = await pages(send, `pipelines?${query}`, name ? Math.max(limit * 5, PAGE) : limit)
-      return found
-        .filter(run => !name || run.name?.startsWith(name))
-        .slice(0, limit)
-        .map(run => ({
-          id: run.id,
-          sha: run.sha,
-          state: stateOf(run),
-          event: run.source,
-          createdAt: run.created_at,
-          url: run.web_url,
-          reran: false,
-        }))
+      const keep = run => !name || Boolean(run.name?.startsWith(name))
+      const found = await pages(send, `pipelines?${query}`, limit, { keep, most: MAX_PIPELINES })
+      return found.map(run => ({
+        id: run.id,
+        sha: run.sha,
+        state: stateOf(run),
+        event: run.source,
+        workflow: run.name ?? run.source,
+        createdAt: run.created_at,
+        url: run.web_url,
+        reran: false,
+      }))
     },
     jobs: async run => {
       const found = await pages(send, `pipelines/${run.id}/jobs?include_retried=true`, 1000)
@@ -280,8 +298,8 @@ const gitlab = (env, origin) => {
     },
     commentIssue: (id, body) => send('POST', `issues/${id}/notes`, { body }),
     closeIssue: id => send('PUT', `issues/${id}`, { state_event: 'close' }),
-    openChanges: async prefix => {
-      const found = await pages(send, 'merge_requests?state=opened', 300)
+    openChanges: async (prefix, base) => {
+      const found = await pages(send, `merge_requests?${new URLSearchParams({ state: 'opened', target_branch: base })}`, 300)
       return found.filter(change => change.source_branch.startsWith(prefix)).map(change => ({ url: change.web_url }))
     },
     createChange: async ({ branch, base, title, body }) => {
@@ -319,15 +337,20 @@ const comment = async file => {
   console.log(await openForge().upsertComment(body.split('\n')[0], body))
 }
 
-const green = async sha => {
-  const config = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lanes.json'), 'utf8'))
-  const runs = await openForge().runs({ name: config.fullLane, limit: 50 })
-  const run = runs.find(item => item.sha === sha && item.state === 'green')
-  console.log(run ? `${sha.slice(0, 8)} is already green: ${run.url}` : `${sha.slice(0, 8)} has no green full lane yet`)
-  process.exitCode = run ? 0 : 1
+export const recentGreen = async (sha, name, now = Date.now()) => {
+  const runs = await openForge().runs({ name, limit: 50 })
+  const last = runs.find(run => run.sha === sha && ['green', 'red'].includes(run.state))
+  const fresh = last?.state === 'green' && now - Date.parse(last.createdAt) < GREEN_LASTS_HOURS * 3_600_000
+  console.log(`${sha.slice(0, 8)} ${fresh ? `is already green: ${last.url}` : 'has no recent green full lane'}`)
+  return fresh
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+const green = async sha => {
+  const config = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lanes.json'), 'utf8'))
+  process.exitCode = (await recentGreen(sha, config.fullLane)) ? 0 : 1
+}
+
+if (isEntry(import.meta.url)) {
   const [command, value] = process.argv.slice(2)
   if (command === 'comment' && value)
     await comment(value).catch(error => console.warn(`forge: no comment posted: ${error.message}`))
@@ -340,7 +363,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const help = command === '--help'
     const usage = [
       'forge.mjs comment <file.md>   create or update the comment of this pull or merge request',
-      'forge.mjs green <sha>         exit 0 when the full lane already passed on this commit',
+      `forge.mjs green <sha>         exit 0 when the last full lane on this commit is green and under ${GREEN_LASTS_HOURS} hours old`,
     ]
     console[help ? 'log' : 'error'](usage.join('\n'))
     process.exitCode = help ? 0 : 2
