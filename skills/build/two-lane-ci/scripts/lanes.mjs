@@ -1,0 +1,412 @@
+#!/usr/bin/env node
+import { execFileSync, spawn } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+
+export const MARKER = '<!-- two-lane-ci -->'
+export const RED_LINE = 'LANES_RED'
+
+const HOME = 'https://github.com/PetukhovArt/skills'
+const LANES = ['fast', 'full']
+const MAX_COMMAND = process.platform === 'win32' ? 7000 : 100_000
+const CONFIG_KEYS = ['trunk', 'fullLane', 'budget', 'jobs', 'runAll', 'checks', 'health', 'credit', 'sentinel']
+const CHECK_KEYS = ['name', 'run', 'all', 'when', 'lanes', 'perFile', 'report', 'metric', 'timeout', 'lock']
+const METRIC_KEYS = ['count', 'number', 'good', 'bad', 'weight']
+
+class ConfigError extends Error {}
+
+const git = (...args) =>
+  execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+    encoding: 'utf8',
+    maxBuffer: 256 << 20,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+
+const tryGit = (...args) => {
+  try {
+    return git(...args).trim()
+  } catch {
+    return ''
+  }
+}
+
+const globToRegExp = glob => {
+  let out = ''
+  let depth = 0
+  for (let i = 0; i < glob.length; i++) {
+    const char = glob[i]
+    if (char === '*' && glob[i + 1] === '*') {
+      i++
+      if (glob[i + 1] === '/') {
+        i++
+        out += '(?:.*/)?'
+      } else out += '.*'
+    } else if (char === '*') out += '[^/]*'
+    else if (char === '?') out += '[^/]'
+    else if (char === '{') {
+      depth++
+      out += '(?:'
+    } else if (char === '}' && depth) {
+      depth--
+      out += ')'
+    } else if (char === ',' && depth) out += '|'
+    else out += char.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+  }
+  return new RegExp(`^${out}$`)
+}
+
+export const matcher = globs => {
+  const wanted = globs.filter(glob => !glob.startsWith('!')).map(globToRegExp)
+  const unwanted = globs.filter(glob => glob.startsWith('!')).map(glob => globToRegExp(glob.slice(1)))
+  return file => wanted.some(rule => rule.test(file)) && !unwanted.some(rule => rule.test(file))
+}
+
+const unknownKeys = (object, known) => Object.keys(object).filter(key => !known.includes(key))
+
+const metricProblems = metric => {
+  const problems = unknownKeys(metric, METRIC_KEYS).map(key => `unknown metric key "${key}"`)
+  if (Boolean(metric.count) === Boolean(metric.number)) problems.push('a metric has either "count" or "number"')
+  if (typeof metric.good !== 'number' || typeof metric.bad !== 'number' || metric.good === metric.bad)
+    problems.push('a metric needs two different numbers, "good" and "bad"')
+  return problems
+}
+
+const checkProblems = check => {
+  const problems = unknownKeys(check, CHECK_KEYS).map(key => `unknown key "${key}"`)
+  if (!/^[\w:.-]+$/.test(check.name ?? '')) problems.push('a name is letters, digits, "-", "_", ":" or "."')
+  if (!check.run) problems.push('"run" is missing')
+  if (/\{(files|base)\}/.test(check.run ?? '') && !check.all)
+    problems.push('"run" depends on the diff, so "all" must hold the command for the whole repo')
+  if (/\{(files|base)\}/.test(check.all ?? '')) problems.push('"all" cannot use {files} or {base}')
+  for (const lane of check.lanes ?? [])
+    if (!LANES.includes(lane)) problems.push(`unknown lane "${lane}", expected ${LANES.join(' or ')}`)
+  return [...problems, ...(check.metric ? metricProblems(check.metric) : [])]
+}
+
+export const validate = config => {
+  const problems = unknownKeys(config, CONFIG_KEYS).map(key => `unknown key "${key}"`)
+  if (!config.trunk) problems.push('"trunk" is missing: the branch every change merges into')
+  if (!config.checks?.length) problems.push('"checks" is empty')
+  const names = (config.checks ?? []).map(check => check.name)
+  for (const name of new Set(names.filter((name, i) => names.indexOf(name) !== i)))
+    problems.push(`check "${name}": the name is used twice`)
+  for (const check of config.checks ?? [])
+    problems.push(...checkProblems(check).map(problem => `check "${check.name}": ${problem}`))
+  if (problems.length) throw new ConfigError(problems.join('\n'))
+  return config
+}
+
+const UNSAFE_NAME = /["'`$\\!%\r\n]|^-/
+
+const commandFor = (check, files, base) =>
+  check.run.replaceAll('{base}', base ?? '').replaceAll('{files}', files.map(file => `"${file}"`).join(' '))
+
+export const planCheck = (check, { change, runAll = [] }) => {
+  const whole = why => ({ mode: 'all', why, command: check.all ?? check.run })
+  if (change.whole) return whole(change.whole)
+  const trigger = [...change.files, ...change.deleted].find(matcher(runAll))
+  if (trigger) return whole(`${trigger} changed`)
+  const wanted = matcher(check.when ?? ['**'])
+  const files = change.files.filter(wanted)
+  const deleted = check.perFile ? [] : change.deleted.filter(wanted)
+  if (!files.length && !deleted.length) return { mode: 'skip', why: 'no matching change' }
+  if (check.run.includes('{files}')) {
+    if (deleted.length) return whole(`${deleted[0]} was deleted`)
+    if (files.some(file => UNSAFE_NAME.test(file))) return whole('a file name is not safe to pass to a shell')
+  }
+  const command = commandFor(check, files, change.base)
+  if (command.length > MAX_COMMAND) return whole(`${files.length} files do not fit one command line`)
+  return { mode: 'diff', why: `${files.length + deleted.length} matching`, command }
+}
+
+const readEvent = env => {
+  try {
+    return JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+const present = ref => {
+  const resolve = () => tryGit('rev-parse', '--verify', '--quiet', `${ref}^{commit}`)
+  const sha = resolve()
+  if (sha || !/^[0-9a-f]{40}$/.test(ref)) return sha
+  tryGit('fetch', '--quiet', '--no-tags', '--depth=1', 'origin', ref)
+  return resolve()
+}
+
+const findBase = (env, trunk, flag) => {
+  if (flag) return present(flag)
+  const testsMergeCommit =
+    env.GITHUB_EVENT_NAME === 'pull_request' ||
+    ['merged_result', 'merge_train'].includes(env.CI_MERGE_REQUEST_EVENT_TYPE)
+  if (testsMergeCommit && tryGit('rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length === 3)
+    return present('HEAD^1')
+  const event = readEvent(env)
+  const named = event.merge_group?.base_sha ?? event.pull_request?.base?.sha ?? env.CI_MERGE_REQUEST_DIFF_BASE_SHA
+  if (named) return present(named)
+  return tryGit('merge-base', 'HEAD', `origin/${trunk}`) || tryGit('merge-base', 'HEAD', trunk)
+}
+
+export const parseNameStatus = raw => {
+  const tokens = raw.split('\0').filter(Boolean)
+  const files = []
+  const deleted = []
+  for (let i = 0; i + 1 < tokens.length; i += 2) (tokens[i] === 'D' ? deleted : files).push(tokens[i + 1])
+  return { files, deleted }
+}
+
+const readChange = (env, trunk, flag) => {
+  const base = findBase(env, trunk, flag)
+  const nothing = { base, files: [], deleted: [] }
+  if (!base) return { ...nothing, whole: 'no diff base was found' }
+  const inCi = Boolean(env.CI)
+  const { files, deleted } = parseNameStatus(
+    git('diff', '--name-status', '--no-renames', '-z', base, ...(inCi ? ['HEAD'] : [])),
+  )
+  const untracked = inCi ? [] : git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)
+  if (inCi && !files.length && !deleted.length) return { ...nothing, whole: 'the diff is empty' }
+  return { base, files: [...files, ...untracked], deleted }
+}
+
+const running = new Set()
+
+const killTree = child => {
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    return
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    child.kill('SIGKILL')
+  }
+}
+
+const stopChildrenOnExit = () => {
+  for (const signal of ['SIGINT', 'SIGTERM'])
+    process.once(signal, () => {
+      for (const child of running) killTree(child)
+      process.exit(130)
+    })
+}
+
+const execute = (command, timeoutSeconds) =>
+  new Promise(resolve => {
+    const child = spawn(command, {
+      shell: true,
+      detached: process.platform !== 'win32',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    running.add(child)
+    let output = ''
+    let late = false
+    const timer = setTimeout(() => {
+      late = true
+      killTree(child)
+    }, timeoutSeconds * 1000)
+    child.stdout.setEncoding('utf8').on('data', chunk => (output += chunk))
+    child.stderr.setEncoding('utf8').on('data', chunk => (output += chunk))
+    child.on('error', error => (output += `${error.message}\n`))
+    child.on('close', code => {
+      clearTimeout(timer)
+      running.delete(child)
+      if (late) output += `\nstopped after ${timeoutSeconds} s\n`
+      resolve({ code: late ? 124 : (code ?? 1), output })
+    })
+  })
+
+const plain = text => text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+
+export const measure = (metric, { code, output }) => {
+  const text = plain(output)
+  if (metric.number) {
+    const found = new RegExp(metric.number, 'm').exec(text)
+    return found ? Number(found[1]) : null
+  }
+  const rule = new RegExp(metric.count)
+  const value = text.split(/\r?\n/).filter(line => rule.test(line)).length
+  return value === 0 && code !== 0 ? null : value
+}
+
+const clamp = value => Math.min(1, Math.max(0, value))
+
+const scoreOf = ({ value, good, bad }) => (value === null ? 0 : clamp((value - bad) / (good - bad)))
+
+export const scoreHealth = results => {
+  if (results.some(result => result.state === 'red' && result.blocking)) return { health: 0, costs: {} }
+  const metrics = results.filter(result => result.metric && result.state !== 'skip')
+  const total = metrics.reduce((sum, { metric }) => sum + (metric.weight ?? 1), 0)
+  const costs = Object.fromEntries(
+    metrics.map(({ name, metric }) => [name, (10 * (metric.weight ?? 1) * (1 - scoreOf(metric))) / total]),
+  )
+  const lost = Object.values(costs).reduce((sum, cost) => sum + cost, 0)
+  return { health: Math.round((10 - lost) * 10) / 10, costs }
+}
+
+const runCheck = async (check, plan) => {
+  const blocking = !check.report
+  if (plan.mode === 'skip') return { name: check.name, state: 'skip', blocking, why: plan.why, seconds: 0 }
+  const started = Date.now()
+  const { code, output } = await execute(plan.command, check.timeout ?? 1800)
+  const metric = check.metric && { ...check.metric, value: measure(check.metric, { code, output }) }
+  return {
+    name: check.name,
+    state: code === 0 ? 'ok' : 'red',
+    blocking,
+    why: plan.why,
+    mode: plan.mode,
+    command: plan.command,
+    seconds: Math.round((Date.now() - started) / 100) / 10,
+    ...(metric && { metric }),
+    output,
+  }
+}
+
+const runPool = async (tasks, size) => {
+  const results = []
+  const waiting = tasks.map((task, index) => ({ ...task, index }))
+  const held = new Set()
+  const active = new Set()
+  while (waiting.length || active.size) {
+    const ready = active.size < size ? waiting.findIndex(({ lock }) => !held.has(lock)) : -1
+    if (ready < 0) {
+      await Promise.race(active)
+      continue
+    }
+    const [{ work, lock, index }] = waiting.splice(ready, 1)
+    if (lock) held.add(lock)
+    const job = work().then(result => {
+      results[index] = result
+      held.delete(lock)
+      active.delete(job)
+    })
+    active.add(job)
+  }
+  return results
+}
+
+const clock = seconds => {
+  const whole = Math.round(seconds)
+  return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} m ${whole % 60} s`
+}
+
+const describe = result => {
+  if (result.metric) return result.metric.value === null ? 'no data' : String(result.metric.value)
+  return result.state === 'ok' ? 'passed' : 'failed'
+}
+
+const dot = (result, cost) => {
+  if (result.state === 'red' && result.blocking) return '🔴'
+  if (result.metric) return cost >= 1 ? '🔴' : cost > 0 ? '🟡' : '🟢'
+  return result.state === 'ok' ? '🟢' : '🟡'
+}
+
+export const renderMarkdown = ({ lane, health, costs, results, seconds, budget, red, credit }) => {
+  const ran = results.filter(result => result.state !== 'skip')
+  const skipped = results.filter(result => result.state === 'skip').map(result => result.name)
+  const slowest = [...ran].sort((a, b) => b.seconds - a.seconds)[0]
+  const tone = red.length || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
+  const lines = [
+    MARKER,
+    `### ${tone} Health ${health.toFixed(1)} / 10 · ${lane} lane · ${clock(seconds)}`,
+    '',
+    '| | Check | Result | Time | Cost | Scope |',
+    '|---|---|---|---|---|---|',
+    ...ran.map(result => {
+      const cost = costs[result.name] ?? 0
+      const lost = cost >= 0.05 ? `-${cost.toFixed(1)}` : ''
+      const scope = result.mode === 'all' ? `whole repo (${result.why})` : result.why
+      return `| ${dot(result, cost)} | ${result.name} | ${describe(result)} | ${clock(result.seconds)} | ${lost} | ${scope} |`
+    }),
+  ]
+  if (skipped.length) lines.push('', `Skipped, nothing they cover changed: ${skipped.join(', ')}.`)
+  if (budget && slowest && seconds > budget)
+    lines.push('', `Over the ${clock(budget)} budget. Slowest: ${slowest.name}, ${clock(slowest.seconds)}.`)
+  if (credit) lines.push('', `<sub>[two-lane CI](${HOME})</sub>`)
+  return `${lines.join('\n')}\n`
+}
+
+const printResult = result => {
+  const words = { ok: 'ok  ', red: result.blocking ? 'RED ' : 'note', skip: 'skip' }
+  console.log(`${words[result.state]}  ${result.name.padEnd(24)} ${clock(result.seconds).padStart(8)}  ${result.why}`)
+}
+
+const pickChecks = (config, lane, only) => {
+  const inLane = config.checks.filter(check => (check.lanes ?? LANES).includes(lane))
+  const missing = only?.filter(name => !inLane.some(check => check.name === name)) ?? []
+  if (missing.length) throw new ConfigError(`no such check in the ${lane} lane: ${missing.join(', ')}`)
+  if (!inLane.length) throw new ConfigError(`the ${lane} lane has no checks`)
+  return inLane.filter(check => !only || only.includes(check.name))
+}
+
+const main = async () => {
+  const { values } = parseArgs({
+    options: {
+      lane: { type: 'string', default: 'fast' },
+      only: { type: 'string' },
+      base: { type: 'string' },
+      jobs: { type: 'string' },
+      config: { type: 'string', default: join(dirname(fileURLToPath(import.meta.url)), 'lanes.json') },
+      reports: { type: 'string', default: 'reports' },
+      list: { type: 'boolean' },
+    },
+  })
+  const { lane } = values
+  if (!LANES.includes(lane)) throw new ConfigError(`--lane is ${LANES.join(' or ')}`)
+  const config = validate(JSON.parse(readFileSync(values.config, 'utf8')))
+  const checks = pickChecks(config, lane, values.only?.split(','))
+  const change = lane === 'full' ? { whole: 'full lane' } : readChange(process.env, config.trunk, values.base)
+  const plans = checks.map(check => planCheck(check, { change, runAll: config.runAll }))
+  if (values.list) {
+    plans.forEach((plan, i) => console.log(`${plan.mode.padEnd(5)} ${checks[i].name}: ${plan.command ?? plan.why}`))
+    return
+  }
+
+  stopChildrenOnExit()
+  const started = Date.now()
+  const size = Number(values.jobs ?? config.jobs ?? Math.max(2, Math.ceil(availableParallelism() / 2)))
+  if (!(size >= 1)) throw new ConfigError('"jobs" is a number of checks, 1 or more')
+  const tasks = checks.map((check, i) => ({
+    lock: plans[i].mode === 'skip' ? undefined : check.lock,
+    work: async () => {
+      const result = await runCheck(check, plans[i])
+      printResult(result)
+      return result
+    },
+  }))
+  const results = await runPool(tasks, size)
+  const { health, costs } = scoreHealth(results)
+  const seconds = (Date.now() - started) / 1000
+  const red = results.filter(result => result.state === 'red' && result.blocking).map(result => result.name)
+  for (const result of results.filter(result => result.state === 'red'))
+    console.log(`\n== ${result.name}: ${result.command}\n${result.output.trimEnd() || '(no output)'}`)
+
+  const budget = lane === 'fast' ? config.budget : undefined
+  const report = { lane, health, costs, seconds, budget, red, credit: config.credit !== false }
+  const markdown = renderMarkdown({ ...report, results })
+  mkdirSync(values.reports, { recursive: true })
+  writeFileSync(join(values.reports, 'lanes.md'), markdown)
+  writeFileSync(
+    join(values.reports, 'lanes.json'),
+    JSON.stringify({ ...report, results: results.map(({ output, ...rest }) => rest) }, null, 2),
+  )
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown)
+
+  console.log(`\nHealth ${health.toFixed(1)} / 10, ${lane} lane, ${clock(seconds)}`)
+  const low = config.health?.min !== undefined && health < config.health.min
+  if (red.length) console.log(`${RED_LINE} ${JSON.stringify(red)}`)
+  else if (low) console.log(`Health is under the minimum of ${config.health.min}`)
+  if (red.length || low) process.exitCode = 1
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+  await main().catch(error => {
+    console.error(error instanceof ConfigError ? `lanes: ${error.message}` : error)
+    process.exitCode = 2
+  })

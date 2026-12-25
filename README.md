@@ -56,6 +56,12 @@ User-invoked skills run only when you type their name; model-invoked ones the ag
 
 - [`raise-the-bar`](./skills/shape/raise-the-bar/SKILL.md): before any work starts, rewrites a task to the bar a top professional would set: the outcome behind it, a specific hard target, the raw material, the field's instruments and an outside judge.
 
+### Build
+
+#### User-invoked
+
+- [`two-lane-ci`](./skills/build/two-lane-ci/SKILL.md): measures a project's CI and rebuilds it as two lanes: a fast verdict on every change that runs only what the diff can break, and a scheduled full run that an agent keeps green. Any stack, GitHub or GitLab, a health score for each run, before and after numbers for your lead.
+
 ## License
 
 [MIT](./LICENSE)

@@ -1,0 +1,352 @@
+import assert from 'node:assert/strict'
+import { execFile, execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'build', 'two-lane-ci', 'scripts')
+const CI_VARIABLES = /^(CI|GITHUB_|GITLAB_|GH_|FORGE)/
+const homes = []
+
+after(() => {
+  for (const home of homes) rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+})
+
+const cleanEnv = extra => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !CI_VARIABLES.test(key))),
+  ...extra,
+})
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), stdio: 'pipe' }).trim()
+
+const write = (root, files) => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true })
+    writeFileSync(join(root, name), typeof text === 'string' ? text : JSON.stringify(text, null, 2))
+  }
+}
+
+const commit = (root, message) => {
+  git(root, 'add', '--all')
+  git(root, 'commit', '--quiet', '-m', message)
+  return git(root, 'rev-parse', 'HEAD')
+}
+
+const project = files => {
+  const home = mkdtempSync(join(tmpdir(), 'two-lane-'))
+  homes.push(home)
+  const [origin, root] = [join(home, 'origin.git'), join(home, 'repo')]
+  execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=main', origin])
+  execFileSync('git', ['init', '--quiet', '--initial-branch=main', root])
+  git(root, 'remote', 'add', 'origin', origin)
+  for (const [key, value] of [['user.name', 'Dev'], ['user.email', 'dev@localhost'], ['core.autocrlf', 'false']])
+    git(root, 'config', key, value)
+  cpSync(SCRIPTS, join(root, 'ci'), { recursive: true })
+  write(root, { '.gitignore': 'reports/\n', ...files })
+  commit(root, 'start')
+  git(root, 'push', '--quiet', '-u', 'origin', 'main')
+  return { home, origin, root }
+}
+
+const tempIn = root => Object.fromEntries(['TMPDIR', 'TEMP', 'TMP'].map(key => [key, dirname(root)]))
+
+const run = (root, script, args, env) =>
+  new Promise(resolve =>
+    execFile(process.execPath, [join('ci', script), ...args], { cwd: root, env: cleanEnv({ ...tempIn(root), ...env }) }, (error, stdout, stderr) =>
+      resolve({ code: error?.code ?? 0, output: stdout + stderr }),
+    ),
+  )
+
+const report = root => JSON.parse(readFileSync(join(root, 'reports', 'lanes.json'), 'utf8'))
+const byName = root => Object.fromEntries(report(root).results.map(result => [result.name, result]))
+
+const ECHO = 'node tools/echo.mjs'
+const ECHO_FILE = { 'tools/echo.mjs': "console.log('saw', ...process.argv.slice(2))\n" }
+
+test('the fast lane runs only what the diff touches and widens when it cannot be sure', async t => {
+  const config = {
+    trunk: 'main',
+    runAll: ['lock.json'],
+    checks: [
+      { name: 'lint', run: `${ECHO} {files}`, all: `${ECHO} everything`, when: ['src/**/*.ts'], perFile: true },
+      { name: 'tests', run: `${ECHO} {files}`, all: `${ECHO} everything`, when: ['src/**', '!src/**/*.md'] },
+      { name: 'docs', run: ECHO, when: ['docs/**'] },
+      { name: 'build', run: ECHO, lanes: ['full'] },
+    ],
+  }
+  const { root } = project({ ...ECHO_FILE, 'ci/lanes.json': config, 'lock.json': '1', 'src/a.ts': '1', 'src/b.ts': '1' })
+  const scenario = async (change, env) => {
+    git(root, 'switch', '--quiet', '-C', 'feature', 'main')
+    change()
+    if (git(root, 'status', '--porcelain')) commit(root, 'change')
+    const result = await run(root, 'lanes.mjs', [], env)
+    assert.equal(result.code, 0, result.output)
+    return byName(root)
+  }
+
+  await t.test('a changed file reaches only the checks that cover it', async () => {
+    const seen = await scenario(() => write(root, { 'src/a.ts': '2', 'src/[id] page.ts': '1' }))
+    assert.equal(seen.tests.mode, 'diff')
+    assert.match(seen.tests.command, /"src\/a\.ts"/)
+    assert.match(seen.tests.command, /"src\/\[id\] page\.ts"/)
+    assert.doesNotMatch(seen.tests.command, /b\.ts/)
+    assert.equal(seen.docs.state, 'skip')
+    assert.equal(seen.build, undefined)
+  })
+  await t.test('a deleted file runs the whole suite but not a per-file check', async () => {
+    const seen = await scenario(() => rmSync(join(root, 'src/b.ts')))
+    assert.equal(seen.tests.mode, 'all')
+    assert.equal(seen.lint.state, 'skip')
+  })
+  await t.test('a runAll file runs every check on the whole repo', async () => {
+    const seen = await scenario(() => write(root, { 'lock.json': '2' }))
+    assert.deepEqual([seen.lint.mode, seen.tests.mode, seen.docs.mode], ['all', 'all', 'all'])
+  })
+  await t.test('a file name the shell would expand never reaches the shell', async () => {
+    const seen = await scenario(() => write(root, { 'src/$(whoami).ts': '1' }))
+    assert.equal(seen.tests.command, `${ECHO} everything`)
+  })
+  await t.test('an empty diff in CI runs everything', async () => {
+    const seen = await scenario(() => {}, { CI: 'true' })
+    assert.equal(seen.tests.mode, 'all')
+  })
+  await t.test('a pull request merge commit is compared with its first parent', async () => {
+    const seen = await scenario(
+      () => {
+        write(root, { 'docs/x.md': '1' })
+        commit(root, 'docs')
+        git(root, 'switch', '--quiet', '-C', 'trunk-moved', 'main')
+        write(root, { 'src/b.ts': '2' })
+        commit(root, 'someone else')
+        git(root, 'merge', '--quiet', '--no-ff', '-m', 'merge', 'feature')
+      },
+      { CI: 'true', GITHUB_EVENT_NAME: 'pull_request' },
+    )
+    assert.equal(seen.docs.state, 'ok')
+    assert.equal(seen.tests.state, 'skip')
+  })
+})
+
+test('a red check fails the lane, a report check only costs health', async () => {
+  const noisy = "console.log('warning one\\nwarning two'); process.exitCode = 1\n"
+  const { root } = project({
+    'tools/noisy.mjs': noisy,
+    'tools/broken.mjs': "throw new Error('no config')\n",
+    'ci/lanes.json': {
+      trunk: 'main',
+      checks: [
+        { name: 'warnings', run: 'node tools/noisy.mjs', report: true, metric: { count: '^warning', good: 0, bad: 4 } },
+        { name: 'gone', run: 'node tools/broken.mjs', report: true, metric: { count: '^warning', good: 0, bad: 4 } },
+        { name: 'gate', run: 'node tools/broken.mjs', lanes: ['fast'] },
+      ],
+    },
+  })
+  const full = await run(root, 'lanes.mjs', ['--lane', 'full'])
+  assert.equal(full.code, 0, full.output)
+  assert.equal(report(root).health, 2.5)
+  assert.equal(byName(root).gone.metric.value, null)
+
+  write(root, { 'any.txt': '1' })
+  const fast = await run(root, 'lanes.mjs', [])
+  assert.equal(fast.code, 1)
+  assert.match(fast.output, /LANES_RED \["gate"\]/)
+  assert.equal(report(root).health, 0)
+})
+
+test('a config that would check less than it says is refused', async () => {
+  const { root } = project({ 'ci/lanes.json': { trunk: 'main', checks: [{ name: 'lint', run: 'x {files}', whn: [] }] } })
+  const result = await run(root, 'lanes.mjs', [])
+  assert.equal(result.code, 2)
+  assert.match(result.output, /unknown key "whn"/)
+  assert.match(result.output, /"all" must hold the command for the whole repo/)
+})
+
+test('checks that share a lock never overlap', async () => {
+  const claim = `
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
+if (existsSync('busy')) process.exit(1)
+writeFileSync('busy', '')
+setTimeout(() => rmSync('busy'), 200)
+`
+  const checks = ['one', 'two', 'three'].map(name => ({ name, run: 'node tools/claim.mjs', lock: 'build' }))
+  const { root } = project({ 'tools/claim.mjs': claim, 'ci/lanes.json': { trunk: 'main', jobs: 3, checks } })
+  const result = await run(root, 'lanes.mjs', ['--lane', 'full'])
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(report(root).results.map(({ name }) => name), ['one', 'two', 'three'])
+})
+
+test('a project without pull requests is measured on pushes to the trunk', async () => {
+  const { root } = project({ 'a.txt': '1' })
+  const at = second => new Date(Date.UTC(2026, 0, 5, 10, 0, second)).toISOString()
+  const pushed = (id, event, conclusion) => ({
+    id, event, conclusion, head_sha: `sha${id}`, status: 'completed', created_at: at(0), run_attempt: 1,
+  })
+  const job = (name, conclusion, end) => ({
+    id: 7, name, conclusion, status: 'completed', created_at: at(0), started_at: at(5), completed_at: at(end),
+    steps: [{ name: 'tests', started_at: at(5), completed_at: at(end) }],
+  })
+  const forge = await fakeGithub({
+    runs: [],
+    pushes: [pushed(1, 'push', 'success'), pushed(2, 'push', 'failure'), pushed(3, 'schedule', 'success')],
+    jobs: [job('unit', 'success', 40), job('mac', 'cancelled', 30)],
+    pulls: [],
+  })
+  try {
+    const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--json'], forge.env)
+    assert.equal(code, 0, output)
+    const { window, summary, jobs, lastJob } = JSON.parse(output)
+    assert.deepEqual([window.source, window.verdicts, window.green], ['pushes', 2, 1])
+    assert.equal(summary.verdictMedian, 40)
+    assert.equal(jobs.find(({ name }) => name === 'mac').median, null)
+    assert.deepEqual(lastJob.steps, [{ name: 'tests', seconds: 35 }])
+  } finally {
+    forge.close()
+  }
+})
+
+const fakeGithub = async state => {
+  const job = { id: 7, name: 'full', status: 'completed', conclusion: 'failure', html_url: 'job' }
+  const routes = [
+    ['GET', /^actions\/runs\?.*event=pull_request/, () => ({ workflow_runs: [] })],
+    ['GET', /^actions\/runs\?/, () => ({ workflow_runs: state.pushes })],
+    ['GET', /^actions\/runs\/\d+\/jobs/, () => ({ jobs: state.jobs ?? [job] })],
+    ['GET', /^actions\/workflows\/full-lane\.yml\/runs/, () => ({ workflow_runs: state.runs })],
+    ['GET', /^actions\/jobs\/7\/logs/, () => state.log],
+    ['GET', /^compare\//, () => ({ commits: [] })],
+    ['GET', /^issues\?/, () => state.issues.filter(issue => issue.state === 'open')],
+    ['GET', /^issues\/1\/comments/, () => state.comments.map(body => ({ body }))],
+    ['GET', /^pulls\?/, () => state.pulls.map(pull => ({ head: { ref: pull.head }, html_url: 'pull' }))],
+    ['POST', /^issues$/, body => state.issues.push({ number: 1, state: 'open', html_url: 'issue', ...body }) && state.issues[0]],
+    ['POST', /^issues\/1\/comments/, body => state.comments.push(body.body) && {}],
+    ['PATCH', /^issues\/1$/, body => Object.assign(state.issues[0], body)],
+    ['POST', /^pulls$/, body => state.pulls.push(body) && { html_url: 'pull' }],
+  ]
+  const server = createServer(async (request, response) => {
+    let text = ''
+    for await (const chunk of request) text += chunk
+    const path = request.url.replace('/repos/me/app/', '')
+    const route = routes.find(([method, rule]) => method === request.method && rule.test(path))
+    const answer = route ? route[2](text && JSON.parse(text)) : { message: `no route ${request.method} ${path}` }
+    response.writeHead(route ? 200 : 404).end(typeof answer === 'string' ? answer : JSON.stringify(answer))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  return {
+    env: {
+      GITHUB_ACTIONS: 'true',
+      GITHUB_REPOSITORY: 'me/app',
+      GITHUB_SERVER_URL: 'https://github.com',
+      GITHUB_TOKEN: 'secret-token',
+      GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`,
+    },
+    close: () => server.close(),
+  }
+}
+
+const sumWith = operator => `export const sum = (a, b) => a ${operator} b\n`
+const SUM_TEST = "import { sum } from '../src/sum.mjs'\nif (sum(1, 2) !== 3) { console.error('sum is wrong'); process.exit(1) }\n"
+const agentThatWrites = (file, text) => `
+import { mkdirSync, writeFileSync } from 'node:fs'
+if (process.env.GITHUB_TOKEN) process.exit(1)
+writeFileSync('${file}', ${JSON.stringify(text)})
+writeFileSync('src/new.mjs', '')
+mkdirSync('.agent-state')
+writeFileSync('.agent-state/session.json', '{}')
+`
+const AGENTS = {
+  good: agentThatWrites('src/sum.mjs', sumWith('+')),
+  wrong: agentThatWrites('src/sum.mjs', sumWith('*')),
+  cheating: agentThatWrites('test/sum.mjs', ''),
+}
+
+const redProject = (agent, { settings = {}, source = sumWith('-') } = {}) => {
+  const place = project({
+    'src/sum.mjs': source,
+    'test/sum.mjs': SUM_TEST,
+    'agent.mjs': AGENTS[agent],
+    'ci/lanes.json': {
+      trunk: 'main',
+      fullLane: 'full-lane.yml',
+      checks: [{ name: 'tests', run: 'node test/sum.mjs' }],
+      sentinel: { agent: 'node agent.mjs', protected: ['test/**'], ...settings },
+    },
+  })
+  const sha = git(place.root, 'rev-parse', 'HEAD')
+  const finished = (id, conclusion) => ({ id, head_sha: sha, status: 'completed', conclusion, html_url: 'run', run_attempt: 1 })
+  const state = {
+    runs: [finished(2, 'failure')],
+    log: '2026-01-01T00:00:00Z LANES_RED ["tests"]\n',
+    issues: [],
+    comments: [],
+    pulls: [],
+  }
+  return { ...place, sha, state, finished }
+}
+
+test('the sentinel reproduces, fixes, verifies and opens a change', async () => {
+  const { root, origin, sha, state, finished } = redProject('good')
+  const forge = await fakeGithub(state)
+  try {
+    const first = await run(root, 'sentinel.mjs', [], forge.env)
+    assert.equal(first.code, 0, first.output)
+    assert.equal(state.pulls.length, 1, state.comments.join('\n'))
+    const branch = `sentinel/${sha.slice(0, 8)}`
+    assert.equal(state.pulls[0].head, branch)
+    assert.match(git(origin, 'show', `${branch}:src/sum.mjs`), /a \+ b/)
+    assert.equal(git(origin, 'diff', '--name-only', 'main', branch), 'src/new.mjs\nsrc/sum.mjs')
+    assert.equal(git(origin, 'rev-parse', 'main'), sha)
+    assert.doesNotMatch(first.output, /secret-token/)
+    assert.equal(git(root, 'worktree', 'list').split('\n').length, 1)
+
+    const comments = state.comments.length
+    await run(root, 'sentinel.mjs', [], forge.env)
+    assert.equal(state.comments.length, comments)
+
+    state.runs = [finished(3, 'success'), ...state.runs]
+    await run(root, 'sentinel.mjs', [], forge.env)
+    assert.equal(state.issues[0].state, 'closed')
+  } finally {
+    forge.close()
+  }
+})
+
+test('the sentinel leaves the trunk alone when it cannot prove the fix', async t => {
+  const outcome = async (agent, { log, ...options } = {}) => {
+    const place = redProject(agent, options)
+    if (log) place.state.log = log
+    const forge = await fakeGithub(place.state)
+    try {
+      const { code, output } = await run(place.root, 'sentinel.mjs', [], forge.env)
+      assert.equal(code, 0, output)
+      assert.equal(place.state.pulls.length, 0)
+      assert.equal(git(place.origin, 'rev-parse', 'main'), place.sha)
+      assert.equal(place.state.issues[0].state, 'open')
+      return place.state.comments.at(-1)
+    } finally {
+      forge.close()
+    }
+  }
+  const cases = [
+    ['a fix that is still red', ['wrong'], /does not pass/],
+    ['a fix that edits a protected test', ['cheating'], /test\/sum\.mjs/],
+    ['a failure outside the lane runner', ['good', { log: 'runner lost' }], /nothing to reproduce/],
+    ['a failure that does not repeat', ['cheating', { source: sumWith('+') }], /No agent was started/],
+  ]
+  for (const [name, input, expected] of cases)
+    await t.test(name, async () => assert.match(await outcome(...input), expected))
+})
+
+test('the sentinel pushes to the trunk only in push mode', async () => {
+  const { root, origin, sha, state } = redProject('good', { settings: { mode: 'push' } })
+  const forge = await fakeGithub(state)
+  try {
+    const { output } = await run(root, 'sentinel.mjs', [], forge.env)
+    assert.equal(state.pulls.length, 0, output)
+    assert.equal(git(origin, 'rev-parse', 'main~1'), sha, state.comments.join('\n'))
+    assert.match(git(origin, 'show', 'main:src/sum.mjs'), /a \+ b/)
+  } finally {
+    forge.close()
+  }
+})

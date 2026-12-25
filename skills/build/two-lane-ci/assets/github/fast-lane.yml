@@ -1,0 +1,32 @@
+name: Fast lane
+
+on:
+  pull_request:
+  merge_group:
+
+concurrency:
+  group: fast-lane-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verdict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: SETUP
+        run: echo "replace with the toolchain and the dependency cache"
+      - run: node ci/lanes.mjs --lane fast
+      - name: Health comment
+        if: always()
+        continue-on-error: true
+        run: node ci/forge.mjs comment reports/lanes.md
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

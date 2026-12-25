@@ -1,0 +1,49 @@
+{
+  "trunk": "main",
+  "fullLane": "full-lane.yml",
+  "budget": 120,
+  "runAll": ["package-lock.json", "tsconfig*.json", ".oxlintrc.json", ".github/workflows/**", "ci/**"],
+  "checks": [
+    {
+      "name": "types",
+      "run": "npx tsc --noEmit --incremental",
+      "when": ["**/*.{ts,tsx}"]
+    },
+    {
+      "name": "lint",
+      "run": "npx oxlint {files}",
+      "all": "npx oxlint",
+      "when": ["**/*.{js,mjs,ts,tsx}"],
+      "perFile": true
+    },
+    {
+      "name": "architecture",
+      "run": "npx stratum-lint --changed={base}",
+      "all": "npx stratum-lint",
+      "when": ["src/**"]
+    },
+    {
+      "name": "tests",
+      "run": "npx vitest related --run --passWithNoTests {files}",
+      "all": "npx vitest run",
+      "when": ["src/**", "!**/*.md"]
+    },
+    {
+      "name": "clones",
+      "run": "npx jscpd src",
+      "lanes": ["full"],
+      "report": true,
+      "metric": { "number": "Found (\\d+) exact clones", "good": 0, "bad": 10 }
+    },
+    {
+      "name": "build",
+      "run": "npm run build",
+      "lanes": ["full"]
+    }
+  ],
+  "sentinel": {
+    "mode": "notify",
+    "setup": "npm ci",
+    "protected": ["package.json", "tsconfig*.json", ".oxlintrc.json", "stratum.config.jsonc", "stratum.baseline.json"]
+  }
+}

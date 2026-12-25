@@ -1,0 +1,60 @@
+workflow:
+  name: '$PIPELINE_NAME'
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        LANE: fast
+        PIPELINE_NAME: 'Fast lane'
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $LANE == "sentinel"
+      variables:
+        PIPELINE_NAME: 'Sentinel'
+    - if: $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/
+      variables:
+        LANE: full
+        PIPELINE_NAME: 'Full lane'
+
+stages: [verdict]
+
+.lane:
+  stage: verdict
+  image: node:24
+  before_script:
+    - echo "replace with the toolchain and the dependency cache"
+  artifacts:
+    when: always
+    paths: [reports/]
+    expire_in: 7 days
+
+fast-lane:
+  extends: .lane
+  rules:
+    - if: $LANE == "fast"
+  interruptible: true
+  timeout: 15 minutes
+  script:
+    - node ci/lanes.mjs --lane fast
+  after_script:
+    - node ci/forge.mjs comment reports/lanes.md
+
+full-lane:
+  extends: .lane
+  rules:
+    - if: $LANE == "full"
+  timeout: 1 hour
+  script:
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "schedule" ] && node ci/forge.mjs green "$CI_COMMIT_SHA"; then exit 0; fi
+    - node ci/lanes.mjs --lane full
+
+sentinel:
+  extends: .lane
+  rules:
+    - if: $LANE == "sentinel"
+  variables:
+    GIT_DEPTH: 0
+  resource_group: sentinel
+  timeout: 2 hours
+  script:
+    - node ci/sentinel.mjs
