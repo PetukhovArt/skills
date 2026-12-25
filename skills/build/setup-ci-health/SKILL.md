@@ -47,9 +47,11 @@ Done when the numbers are saved, the slowest job is split, and frequent red has 
 
 Read the CI config with its includes, the hooks, the task runner, the lock files, the branch rules, the merge method and the release flow. Look for what publishes: a release that starts from a push to the trunk needs its own row, with an answer to whether it can publish while the checks on that commit are red. Then make one row per check: what it catches, where it runs now, how it can follow the diff ([references/checks.md](references/checks.md#how-a-check-follows-the-diff)), its time on the whole repo and its time on a typical diff (the last merged change of median size). Take whole-repo times from CI logs where they exist; run the rest one at a time.
 
+Then go over the tools themselves, those that run only in a hook or an editor too. For every linter, formatter, type checker and import checker that takes over 10 s on the whole repo, or was cut down to a few files or moved out of CI because it is slow, look for a [faster replacement](references/checks.md#replacing-a-slow-tool) and measure both on this repo.
+
 Hold the rows against [what a full set covers](references/checks.md#what-a-full-set-covers) and mark each kind present, missing or not needed here. For a missing kind worth having, [choose a tool](references/checks.md#choosing-a-tool) and try it; for architecture start from the [candidates by language](references/architecture.md). Add the rules nobody enforces yet: written rules without a check, and themes that came up three or more times in the review threads of the last 30 merged changes. Keep those a program can decide from files and diff. If the `determinism-discovery` skill is installed, tell the user to run it: its report replaces this paragraph.
 
-Done when every check has all five fields, or the reason a time could not be taken, and every kind has a mark.
+Done when every check has all five fields, or the reason a time could not be taken, every kind has a mark, and every slow tool has a measured replacement or the reason it stays.
 
 ## 4. Judge
 
@@ -63,6 +65,7 @@ Decide from the numbers which parts this project needs, before asking anything. 
 | Sentinel | the trunk is red more than about once a month | the forge's failure notification |
 | Health | people argue about quality in review, or many changes come from agents | nothing |
 | Merge queue | the arithmetic in [references/merge-flow.md](references/merge-flow.md) | nothing |
+| Replacing a slow tool | step 3 measured a faster one that covers the rules the team needs | the old tool stays, and the report says which rules hold it |
 | New checks | step 3 found a missing kind or a rule without a check | nothing |
 | Release gate | a release can publish while the checks on its commit are red | nothing |
 
@@ -86,6 +89,7 @@ Usual candidates, when their part is in:
 - A release that starts from the trunk: hold publishing until the full lane is green on that commit (recommended), or publish at once.
 - The sentinel: only report, or also open fixes; where it runs and which agent command it uses ([references/sentinel.md](references/sentinel.md)). Start with `notify`; `push` comes after ten fixes merged unedited.
 - The language of the lane runner, only when the project's CI has no Node: a port to the language its CI scripts already use (recommended, the team can read and change it), or the ready Node scripts with one more program on the runner.
+- A slow tool: replace it and remove it from the repo, keep it in the full lane for the few rules the new one lacks, or leave it. Give both times and name the rules that would go.
 - Which of the new checks to add now.
 
 List everything else under "I will do this unless you object", one line each: the budget, the schedule, health as a report without a minimum ([references/health.md](references/health.md)), code owners for check configs.
@@ -93,7 +97,7 @@ List everything else under "I will do this unless you object", one line each: th
 Done when the user has answered. Then one of three paths:
 
 - **Stop**: give the path of the saved numbers and end.
-- **No lane**: only new checks, a release gate or a skip for documents. Copy nothing from `scripts/`. Plan a table of edits to the existing pipeline (file, edit, what it catches, how it will be seen red), and after a go make one change per edit: a check is a step of the pipeline that exists, a [release gate](references/platforms.md#a-release-waits-for-the-checks) is a dependency of the publishing job, and the skip for documents sits inside the job, so a required check still reports. See each new check red once on a planted violation, then green. Done when every edit has both, and skip steps 6 to 8.
+- **No lane**: only new checks, a replaced tool, a release gate or a skip for documents. Copy nothing from `scripts/`. Plan a table of edits to the existing pipeline (file, edit, what it catches, how it will be seen red), and after a go make one change per edit: a check is a step of the pipeline that exists, a [release gate](references/platforms.md#a-release-waits-for-the-checks) is a dependency of the publishing job, and the skip for documents sits inside the job, so a required check still reports. See each new check red once on a planted violation, then green. Done when every edit has both, and skip steps 6 to 8.
 - **Lanes**: steps 6 to 8.
 
 ## 6. Plan
@@ -114,8 +118,9 @@ Only the parts the user chose. One change per slice, each by the project's own c
 2. **Full lane** on its schedule, skipping a commit that is already green. When a push to the trunk publishes a release, the release [waits for this lane](references/platforms.md#a-release-waits-for-the-checks) from the same change on: otherwise what left the fast lane ships untested.
 3. **Protection.** Code owners for the pipeline files, `ci/` and every linter and test config, so a red check is fixed in the code.
 4. **Sentinel** in `notify`, then in the mode the user chose.
-5. **New checks** from step 3, one rule per change. A rule with old violations starts on the diff or on a baseline that only shrinks.
-6. **Speed**, while the verdict is over budget: [references/speed.md](references/speed.md), top to bottom.
+5. **Replaced tools**, one tool per change, by [the same section](references/checks.md#replacing-a-slow-tool): the old one leaves the repo in the change that brings the new one.
+6. **New checks** from step 3, one rule per change. A rule with old violations starts on the diff or on a baseline that only shrinks.
+7. **Speed**, while the verdict is over budget: [references/speed.md](references/speed.md), top to bottom.
 
 Done when each slice is merged, or the user stopped at a slice.
 

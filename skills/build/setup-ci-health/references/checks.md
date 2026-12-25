@@ -1,8 +1,9 @@
 # Checks: choosing them on the spot and following the diff
 
-This file names no tools on purpose; only architecture has a [list of candidates](architecture.md), because no standard tool covers it. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
+This file names tools in one place only, as successors of [slow ones](#replacing-a-slow-tool); architecture has a [list of candidates](architecture.md) of its own, because no standard tool covers it. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
 
 - [Choosing a tool](#choosing-a-tool)
+- [Replacing a slow tool](#replacing-a-slow-tool)
 - [How a check follows the diff](#how-a-check-follows-the-diff)
 - [What a full set covers](#what-a-full-set-covers)
 - [Writing lanes.json](#writing-lanesjson)
@@ -20,6 +21,33 @@ For each kind of check the project needs, stop at the first that works:
 Try the candidate on the whole repo before proposing it: the number of findings, the time, and three findings read in the code. Propose one tool per kind, with those numbers. One rule lives in one tool: when a new tool takes over a rule, turn it off in the old one in the same change.
 
 A repository with several languages gets this choice once per language.
+
+## Replacing a slow tool
+
+A tool written in an interpreted language often has a native successor that is ten to a hundred times faster. That changes more than the minutes: a linter that takes a second runs on the whole repo in every change, in the hook and after each edit of an agent, and needs no diff scope, no cache and no job of its own. Even when it is not the job that holds the verdict today, it may be the one tomorrow, once the tests follow the diff.
+
+Known successors, to be looked up again before use:
+
+| In place of | Look at |
+|---|---|
+| ESLint, Prettier | oxlint with oxfmt, or Biome |
+| `tsc` before TypeScript 7 | TypeScript 7, the native compiler |
+| ESLint import and boundary plugins | an [architecture checker](architecture.md) |
+| flake8, pylint, isort, black | ruff |
+| mypy, pyright | ty, pyrefly |
+| PHP_CodeSniffer, PHP CS Fixer | mago |
+| several Go linters run one by one | golangci-lint |
+
+For another language search its registry for the kind of tool plus "fast" or "native". Where nothing fits, the old tool gets its own cache, workers and parallel mode first.
+
+1. **Sort the rules that are on**, from the resolved config and not from the file, into four piles: the new tool has it; formatting, which goes to a formatter or away; nobody needs it; and **lost**. Use the migration command of the new tool when it has one, and read what it skipped.
+2. **Look at the lost pile rule by rule.** How often did it fire in the repo, does another tool of the project cover it (type checker, architecture checker), can the new one load it as a plugin. A framework's templates are the usual gap.
+3. **Measure both on the same files.** A tool that failed on its config also finishes in no time: check the number of files and rules it reports, and that its exclusions are the old ones. A migration can drop the exclusions and the settings of plugins.
+4. **Compare the findings.** Plant one violation for three rules that matter and see both tools catch it. New findings of the new tool are a separate change.
+5. **Choose**: replace it when the lost pile is empty or the user gives those rules up by name; keep both when a few rules matter, the new one in the fast lane and the old one in the full lane with only those rules on; leave the old one when what it alone does is the point of having it.
+6. **Remove the old one completely** in the same change: packages, plugins, configs, scripts, hook, editor settings, the CI step, and its suppression comments. Two linters for the same rules report twice and drift apart.
+
+Show the user one line per tool: old time, new time, rules kept, rules lost by name, and what it does to the wait for a change. When that is nothing, say so.
 
 ## How a check follows the diff
 
