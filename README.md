@@ -79,7 +79,7 @@ User-invoked skills run only when you type their name; model-invoked ones the ag
 
 #### User-invoked
 
-- [`setup-ci-health`](./skills/build/setup-ci-health/SKILL.md): measures a project's CI and rebuilds it as two lanes: a fast verdict on every change that runs only what the diff can break, and a scheduled full run with a watcher that reports a red trunk and, when you allow it, has an agent fix it. Any stack, the runner in your CI's own language if you want it, GitHub or GitLab, a health score for each run, before and after numbers for your lead.
+- [`setup-ci-health`](./skills/build/setup-ci-health/SKILL.md): measures a project's CI, computes how fast it could be, looks for faster tools, and rebuilds it as two lanes: a fast verdict on every change that runs only what the diff can break, and a scheduled full run with a watcher that reports a red trunk and, when you allow it, has an agent fix it. Any stack, the runner in your CI's own language if you want it, GitHub or GitLab, a health score for each run, before and after numbers for your lead.
 
 ## License
 

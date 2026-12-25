@@ -1,5 +1,5 @@
 interface:
   display_name: "Setup CI Health"
-  short_description: "Fast diff-scoped verdicts, a scheduled full run, an agent that keeps it green"
+  short_description: "Finds how fast CI could be, then builds a fast lane and a full lane an agent keeps green"
 policy:
   allow_implicit_invocation: false

@@ -27,6 +27,7 @@ const MAX_MERGES = 500
 const MAX_LISTED = 1000
 const MAX_RUNS = 400
 const SMALL_SAMPLE = 20
+const RECENT = 30
 
 export const quantile = (values, share) => {
   const sorted = values.filter(value => value !== null && value !== undefined).sort((a, b) => a - b)
@@ -78,11 +79,32 @@ export const pickCommits = (runs, limit, listedAll) => {
 
 const startOf = job => Date.parse(job.finishedAt) - (job.seconds ?? 0) * 1000
 
-const holderOf = jobs => {
+const criticalPath = jobs => {
   const byEnd = [...jobs].sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))
-  const chain = byEnd.slice(0, 1)
-  for (const job of byEnd) if (Date.parse(job.finishedAt) <= startOf(chain.at(-1))) chain.push(job)
-  return chain.reduce((longest, job) => ((job.seconds ?? 0) > (longest.seconds ?? 0) ? job : longest))
+  const chain = []
+  for (const job of byEnd) if (!chain.length || Date.parse(job.finishedAt) <= startOf(chain.at(-1))) chain.push(job)
+  return chain.reverse()
+}
+
+const holderOf = jobs =>
+  criticalPath(jobs).reduce((longest, job) => ((job.seconds ?? 0) > (longest.seconds ?? 0) ? job : longest))
+
+export const redSpells = runs => {
+  const hours = []
+  const redSince = new Map()
+  const shasOf = new Map()
+  for (const { workflow, sha } of runs) shasOf.set(workflow, (shasOf.get(workflow) ?? new Set()).add(sha))
+  const singleCommitName = workflow => typeof workflow === 'string' && shasOf.get(workflow).size === 1
+  const lineOf = ({ workflow, event }) => singleCommitName(workflow) ? `event:${event}` : `workflow:${workflow}`
+  for (const run of [...runs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const line = lineOf(run)
+    const at = Date.parse(run.createdAt)
+    if (run.state === 'red' && !redSince.has(line)) redSince.set(line, at)
+    if (run.state !== 'green' || !redSince.has(line)) continue
+    hours.push((at - redSince.get(line)) / HOUR_MS)
+    redSince.delete(line)
+  }
+  return { hours, openSince: [...redSince.values()].sort((a, b) => a - b).map(since => new Date(since).toISOString()) }
 }
 
 export const toVerdicts = commits => {
@@ -174,6 +196,7 @@ const hotFiles = trunk => {
     .map(file => ({ name: file.name, authors: file.authors.size, share: file.commits / commits.length }))
 }
 
+const day = value => value.slice(0, 10)
 const missing = value => value === null || value === undefined
 const time = value => {
   if (missing(value)) return 'n/a'
@@ -192,6 +215,7 @@ const ROWS = [
   ['Red verdicts', 'redShare', percent],
   ['Rerun before the verdict (flake signal)', 'rerunShare', percent],
   ['Red runs on the trunk', 'trunkRedShare', percent],
+  ['Hours from a red trunk run to the next green one, median', 'trunkRedHours', decimal],
   ['Merges per working day, last 28 days', 'mergesPerDay', decimal],
   ['Hours a change stays open, last 28 days, median', 'openHours', decimal],
 ]
@@ -208,6 +232,11 @@ const span = ({ source, verdicts, green, timed, from, to }) =>
   `${verdicts} verdicts on ${SOURCES[source]} (${green} green, ${timed} timed without a rerun), ${from} to ${to}`
 
 const warnings = (now, before) => [
+  ...(now.redSince?.length
+    ? [
+        `At the end of this window the last trunk run is red in ${now.redSince.length} workflow(s), the oldest since ${day(now.redSince[0])}. That time is not in the hours above.`,
+      ]
+    : []),
   ...(now.window.timed < SMALL_SAMPLE
     ? [`Only ${now.window.timed} timed verdicts: read the median as an example, not as a trend.`]
     : []),
@@ -239,6 +268,16 @@ const summaryTable = (now, before) =>
         ...ROWS.map(([label, key, format]) => `| ${label} | ${format(now.summary[key])} |`),
       ]
 
+const pathRows = ({ name, url, waited, seconds, steps }) => {
+  const label = name.replaceAll('|', '\\|')
+  return [
+    ...(waited >= 1 ? [`| wait before ${label} | ${time(waited)} |`] : []),
+    `| [${label}](${url}) | ${time(seconds)} |`,
+    ...steps.map(step => `| - ${step.name.replaceAll('|', '\\|')} | ${time(step.seconds)} |`),
+    ...(steps.length ? [] : ['| - no steps: the log is gone or cannot be read | |']),
+  ]
+}
+
 export const render = (stats, before) => {
   const lines = [
     `# CI numbers: ${stats.repo}`,
@@ -258,16 +297,16 @@ export const render = (stats, before) => {
       return `| ${job.name.replaceAll('|', '\\|')} | ${cells.join(' | ')} |`
     }),
   ]
-  if (stats.lastJob)
+  if (stats.path)
     lines.push(
       '',
-      `## Inside the latest ${stats.lastJob.name} job`,
+      '## Critical path of a typical verdict',
       '',
-      `[Job](${stats.lastJob.url}): queue ${time(stats.lastJob.queued)}, work ${time(stats.lastJob.seconds)}. Steps of a second or more:`,
+      `The ${stats.path.green ? 'green' : 'red'} verdict of ${day(stats.path.createdAt)}, ${time(stats.path.seconds)}, is closest to the median among the last ${RECENT} timed verdicts. The path is inferred from job times. Steps under a second are left out.`,
       '',
-      '| Step | Time |',
+      '| Part | Time |',
       '|---|---|',
-      ...stats.lastJob.steps.map(step => `| ${step.name.replaceAll('|', '\\|')} | ${time(step.seconds)} |`),
+      ...stats.path.jobs.flatMap(pathRows),
     )
   if (stats.hotFiles.length)
     lines.push(
@@ -281,16 +320,27 @@ export const render = (stats, before) => {
   return `${lines.join('\n')}\n`
 }
 
-const day = value => value.slice(0, 10)
-
-const insideLastJob = async (forge, verdicts, jobs) => {
-  const [slowest] = [...jobs].sort((a, b) => b.holds - a.holds)
-  const finished = verdict => verdict.jobs.find(job => job.name === slowest.name && job.state !== 'canceled')
-  const recent = [...verdicts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).find(finished)
-  if (!recent) return null
-  const { name, url, queued, seconds, ...job } = finished(recent)
-  const steps = await forge.steps(job).catch(() => [])
-  return { name, url, queued, seconds, steps: steps.filter(step => step.seconds >= 1) }
+const typicalPath = async (forge, verdicts) => {
+  const timed = verdicts.filter(verdict => !missing(verdict.seconds))
+  if (!timed.length) return null
+  const middle = median(timed.map(verdict => verdict.seconds))
+  const recent = timed.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, RECENT)
+  const distance = verdict => Math.abs(verdict.seconds - middle)
+  const typical = recent.reduce((best, verdict) => (distance(verdict) < distance(best) ? verdict : best))
+  const path = criticalPath(typical.jobs)
+  const jobs = await inParallel(path, async job => {
+    const before = path[path.indexOf(job) - 1]
+    const freeAt = Date.parse(before ? before.finishedAt : typical.createdAt)
+    const steps = await forge.steps(job).catch(() => [])
+    return {
+      name: job.name,
+      url: job.url,
+      waited: Math.max(0, (startOf(job) - freeAt) / 1000),
+      seconds: job.seconds,
+      steps: steps.filter(step => step.seconds >= 1),
+    }
+  })
+  return { createdAt: typical.createdAt, green: typical.green, seconds: typical.seconds, jobs }
 }
 
 const collect = async ({ trunk, workflow: name, limit, since, until }) => {
@@ -312,6 +362,7 @@ const collect = async ({ trunk, workflow: name, limit, since, until }) => {
   const dates = verdicts.map(verdict => verdict.createdAt).sort()
   const settled = trunkRuns.filter(inWindow).filter(run => ['green', 'red'].includes(run.state))
   const flow = mergeFlow(merges, { since, until })
+  const spells = redSpells(settled)
   const greens = verdicts.filter(verdict => verdict.green)
   const waits = verdicts.map(verdict => verdict.seconds)
   const jobs = jobTable(verdicts)
@@ -334,11 +385,13 @@ const collect = async ({ trunk, workflow: name, limit, since, until }) => {
       redShare: share(verdicts.length - greens.length, verdicts.length),
       rerunShare: share(verdicts.filter(verdict => verdict.reran).length, verdicts.length),
       trunkRedShare: share(settled.filter(run => run.state === 'red').length, settled.length),
+      trunkRedHours: median(spells.hours),
       mergesPerDay: flow.perDay,
       openHours: flow.openHours,
     },
     jobs,
-    lastJob: await insideLastJob(forge, verdicts, jobs),
+    redSince: spells.openSince,
+    path: await typicalPath(forge, verdicts),
     hotFiles: hotFiles(trunk),
   }
 }

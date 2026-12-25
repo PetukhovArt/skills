@@ -1,6 +1,6 @@
 # Checks: choosing them on the spot and following the diff
 
-This file names tools in one place only, as successors of [slow ones](#replacing-a-slow-tool); architecture has a [list of candidates](architecture.md) of its own, because no standard tool covers it. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
+This file names tools in one place only, as candidates in place of [slow ones](#replacing-a-slow-tool); architecture has a [list of candidates](architecture.md) of its own, because no standard tool covers it. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
 
 - [Choosing a tool](#choosing-a-tool)
 - [Replacing a slow tool](#replacing-a-slow-tool)
@@ -26,7 +26,9 @@ A repository with several languages gets this choice once per language.
 
 A tool written in an interpreted language often has a native successor that is ten to a hundred times faster. That changes more than the minutes: a linter that takes a second runs on the whole repo in every change, in the hook and after each edit of an agent, and needs no diff scope, no cache and no job of its own. Even when it is not the job that holds the verdict today, it may be the one tomorrow, once the tests follow the diff.
 
-Known successors, to be looked up again before use:
+The same goes for the tools around the checks. A package manager or a test runner often sits on the critical path itself, so there the minutes do change.
+
+Known candidates, to be looked up again before use:
 
 | In place of | Look at |
 |---|---|
@@ -37,8 +39,18 @@ Known successors, to be looked up again before use:
 | mypy, pyright | ty, pyrefly |
 | PHP_CodeSniffer, PHP CS Fixer | mago |
 | several Go linters run one by one | golangci-lint |
+| npm, Yarn 1 | pnpm, bun |
+| pip, Poetry, pipenv | uv |
+| Jest | Vitest, or the test runner built into the runtime |
+| `cargo test` | cargo-nextest, with doc tests in a run of their own |
+| pytest, PHPUnit or RSpec in one process | pytest-xdist, ParaTest, parallel_tests |
+| webpack, Babel | Rspack, Vite, SWC |
+| compiling C, C++ or Rust from zero in each run | ccache or sccache, and a faster linker |
+| `docker build` without a cache from the last run | BuildKit with an external cache |
 
-For another language search its registry for the kind of tool plus "fast" or "native". Where nothing fits, the old tool gets its own cache, workers and parallel mode first.
+For another language search its registry for the kind of tool plus "fast" or "native". Before any replacement try what the installed tool can already do: its cache, its workers, a newer version. Often that is the larger win, and nothing is lost.
+
+For a tool with rules follow the six steps. For the others the first two become one question, "what does it do here that the new one does not": plugins, lifecycle scripts, private registries and the lock file of a package manager; mocks, snapshots, environments, reporters and isolation of a test runner; loaders and output of a bundler. The new test runner has to find the same number of tests, and the new install the same versions.
 
 1. **Sort the rules that are on**, from the resolved config and not from the file, into four piles: the new tool has it; formatting, which goes to a formatter or away; nobody needs it; and **lost**. Use the migration command of the new tool when it has one, and read what it skipped.
 2. **Look at the lost pile rule by rule.** How often did it fire in the repo, does another tool of the project cover it (type checker, architecture checker), can the new one load it as a plugin. A framework's templates are the usual gap.
@@ -47,7 +59,7 @@ For another language search its registry for the kind of tool plus "fast" or "na
 5. **Choose**: replace it when the lost pile is empty or the user gives those rules up by name; keep both when a few rules matter, the new one in the fast lane and the old one in the full lane with only those rules on; leave the old one when what it alone does is the point of having it.
 6. **Remove the old one completely** in the same change: packages, plugins, configs, scripts, hook, editor settings, the CI step, and its suppression comments. Two linters for the same rules report twice and drift apart.
 
-Show the user one line per tool: old time, new time, rules kept, rules lost by name, and what it does to the wait for a change. When that is nothing, say so.
+Show the user one line per tool: old time, new time, what is kept, what is lost by name, and what it does to the wait for a change. When that is nothing, say so.
 
 ## How a check follows the diff
 
@@ -106,7 +118,7 @@ A list to hold the project against, not a list to install.
 | `timeout` | seconds, 1800 by default |
 | `lock` | checks with the same word here run one after another: two builds that share an output folder, two suites that share a port |
 
-Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds, `jobs` (checks at once, half the cores by default), `runAll` (globs that switch every check to the whole repo), `health` (`{ "min": 8 }` blocks below that score, `false` leaves the score out of the report), `credit` (the link under the report, `false` removes it), `sentinel`.
+Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds ([where it comes from](targets.md#5-hold-what-was-reached)), `jobs` (checks at once, half the cores by default), `runAll` (globs that switch every check to the whole repo), `health` (`{ "min": 8 }` blocks below that score, `false` leaves the score out of the report), `credit` (the link under the report, `false` removes it), `sentinel`.
 
 `runAll` holds lock files, tool and build configs, the pipeline files and `ci/**`.
 

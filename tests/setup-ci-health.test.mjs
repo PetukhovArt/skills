@@ -280,10 +280,11 @@ test('a commit with many workflows is one verdict, held by the job that did the 
   try {
     const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--last', '2', '--out', 'saved/a.json'], forge.env)
     assert.equal(code, 0, output)
-    const { window, summary, lastJob } = JSON.parse(readFileSync(join(root, 'saved', 'a.json'), 'utf8'))
+    const { window, summary, path } = JSON.parse(readFileSync(join(root, 'saved', 'a.json'), 'utf8'))
     assert.deepEqual([window.source, window.verdicts], ['changes', 2])
     assert.deepEqual([summary.verdictMedian, summary.verdictP95], [85, 95])
-    assert.equal(lastJob.name, 'build')
+    assert.equal(path.seconds, 85)
+    assert.deepEqual(path.jobs.map(({ name, waited, seconds }) => [name, waited, seconds]), [['build', 0, 80], ['status', 1, 4]])
   } finally {
     forge.close()
   }
@@ -354,11 +355,11 @@ test('a project without pull requests is measured on pushes to the trunk', async
   try {
     const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--out', 'saved/before.json'], forge.env)
     assert.equal(code, 0, output)
-    const { window, summary, jobs, lastJob } = JSON.parse(readFileSync(join(root, 'saved', 'before.json'), 'utf8'))
+    const { window, summary, jobs, path } = JSON.parse(readFileSync(join(root, 'saved', 'before.json'), 'utf8'))
     assert.deepEqual([window.source, window.verdicts, window.green], ['pushes', 2, 1])
     assert.equal(summary.verdictMedian, 40)
     assert.equal(jobs.find(({ name }) => name === 'mac').median, null)
-    assert.deepEqual(lastJob.steps, [{ name: 'tests', seconds: 35 }])
+    assert.deepEqual(path.jobs.map(({ steps }) => steps), [[{ name: 'tests', seconds: 35 }]])
   } finally {
     forge.close()
   }
@@ -643,6 +644,25 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
   } finally {
     server.close()
   }
+})
+
+test('a red trunk is timed per workflow, from the first red run to the next green one', async () => {
+  const { redSpells } = await import(pathToFileURL(join(SCRIPTS, 'stats.mjs')).href)
+  const ran = (workflow, hour, state) => ({
+    workflow, state, event: 'push', sha: `sha${hour}`, createdAt: new Date(Date.UTC(2026, 0, 5, hour)).toISOString(),
+  })
+  const runs = [
+    ran('ci', 1, 'green'), ran('ci', 2, 'red'), ran('docs', 3, 'green'), ran('ci', 4, 'red'),
+    ran('ci', 7, 'green'), ran('ci', 8, 'green'), ran('docs', 9, 'red'),
+  ]
+  assert.deepEqual(redSpells(runs.reverse()), { hours: [5], openSince: ['2026-01-05T09:00:00.000Z'] })
+  const namedByCommit = [ran('Build one', 1, 'red'), ran('Build two', 2, 'red'), ran('Build three', 4, 'green')]
+  assert.deepEqual(redSpells(namedByCommit), { hours: [3], openSince: [] })
+  const scheduled = { ...ran('Nightly', 3, 'green'), event: 'schedule' }
+  assert.deepEqual(redSpells([...namedByCommit, scheduled]), { hours: [3], openSince: [] })
+  assert.deepEqual(redSpells([ran(1, 1, 'red'), ran(2, 2, 'green')]), {
+    hours: [], openSince: ['2026-01-05T01:00:00.000Z'],
+  })
 })
 
 test('the sentinel pushes to the trunk only in push mode', async () => {

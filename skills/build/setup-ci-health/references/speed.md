@@ -1,6 +1,6 @@
 # Speed: where the minutes go
 
-Work from the top: each line is usually cheaper and worth more than the ones below. Change one thing, then measure it on real runs before the next.
+The goal is the target of [targets.md](targets.md), and only the critical path counts: a job beside it can get twice as fast and nobody waits less. Work from the top: each line is usually cheaper and worth more than the ones below. Change one thing, then measure it on real runs before the next.
 
 1. **Stop repeated work.** The same check in two jobs, two pipelines for one push, preview sites or installers nobody opens. A new push cancels the run of the previous one.
 2. **Move work to the full lane.** Builds, integration and end-to-end suites, coverage, mutation tests, scans of the whole repo.
@@ -10,7 +10,7 @@ Work from the top: each line is usually cheaper and worth more than the ones bel
    - Many idle runners: split off the check that finishes last, when its time is more than twice the start-up of a job.
 5. **Install once per lock file.** The best option the runner allows: a work folder that survives between jobs and is reused while the lock file is the same, then an image with the dependencies inside, then a cache keyed by OS and lock file. Time the restore: unpacking a large cache can take longer than an install from a local mirror.
 6. **Keep incremental state.** Type checker build info, compiler cache, test cache. Written by the full lane on the trunk, read by the fast lane: a change starts from a warm trunk.
-7. **Faster tools of the same kind.** [Replacing a slow tool](checks.md#replacing-a-slow-tool).
+7. **Faster tools of the same kind**, the package manager and the test runner included. [Replacing a slow tool](checks.md#replacing-a-slow-tool).
 8. **Tests themselves.** Workers equal to the cores left by the checks that run beside them. Isolation only for files that need it. The ten slowest files, one by one.
 9. **Shards and stronger runners**, when the rest is done. Compare the price of a machine with the hours the team waits.
 
@@ -21,4 +21,4 @@ Work from the top: each line is usually cheaper and worth more than the ones bel
 - **A cache that every change writes** evicts the trunk's. Changes read, the trunk writes.
 - **A shallow clone** hides the diff base. `lanes.mjs` fetches the missing commit; other tools may treat everything as changed or, worse, nothing.
 - **A retry on failure** hides a flaky test. Retry runner failures only; a flaky test gets an issue and an owner.
-- **Growth.** A lane gets slower by a few seconds a week. `budget` in `lanes.json` prints the slowest check once the lane is over: treat that line as a bug.
+- **Growth.** A lane gets slower by a few seconds a week. [Hold what was reached](targets.md#5-hold-what-was-reached).

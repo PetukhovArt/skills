@@ -4,6 +4,13 @@
 
 <The table of `stats.mjs --against`, only the rows that matter to this reader.>
 
+## Targets
+
+| Metric | Before | Target | Reached |
+|---|---|---|---|
+
+<For each target that was missed: what blocks the rest, with its measurement.>
+
 ## What it is worth
 
 - Waiting: <merges per working day> changes a day x <verdicts per change> x <minutes saved per verdict> x 5 days / 60 = <hours a week the team waits less>.
