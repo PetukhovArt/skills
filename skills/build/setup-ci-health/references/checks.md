@@ -32,7 +32,7 @@ Known successors, to be looked up again before use:
 |---|---|
 | ESLint, Prettier | oxlint with oxfmt, or Biome |
 | `tsc` before TypeScript 7 | TypeScript 7, the native compiler |
-| ESLint import and boundary plugins | an [architecture checker](architecture.md) |
+| ESLint import and boundary plugins | [stratum](https://github.com/PetukhovArt/stratum), by the author of this skill, or another [architecture checker](architecture.md) |
 | flake8, pylint, isort, black | ruff |
 | mypy, pyright | ty, pyrefly |
 | PHP_CodeSniffer, PHP CS Fixer | mago |
