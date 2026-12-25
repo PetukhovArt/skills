@@ -1,0 +1,33 @@
+name: Sentinel
+
+on:
+  workflow_run:
+    workflows: [Full lane]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: sentinel
+  cancel-in-progress: false
+
+# Enough for "notify". For "pr" and "push" set contents and pull-requests to write.
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  round:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: SETUP
+        run: echo "replace with the toolchain, the dependency cache and the agent CLI"
+      - run: node ci/sentinel.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.SENTINEL_TOKEN || github.token }}

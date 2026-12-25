@@ -15,6 +15,7 @@
   "scripts": {
     "changeset": "changeset",
     "check": "node scripts/check.mjs && node scripts/sync-plugin-version.mjs --check",
+    "test": "node --test tests/*.test.mjs",
     "version": "changeset version && node scripts/sync-plugin-version.mjs"
   },
   "devDependencies": {

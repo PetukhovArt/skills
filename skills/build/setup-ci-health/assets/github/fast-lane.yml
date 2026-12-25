@@ -1,0 +1,58 @@
+name: Fast lane
+
+on:
+  pull_request:
+  merge_group:
+  # Commits pushed straight to the trunk:
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: fast-lane-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verdict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: SETUP
+        run: echo "replace with the toolchain and the dependency cache"
+      - run: node ci/lanes.mjs --lane fast
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fast-lane
+          path: reports/
+          if-no-files-found: ignore
+
+  # The checks run code from the change, so only this job may write, with the script of the trunk.
+  comment:
+    needs: verdict
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: fast-lane
+          path: reports
+      - run: node ci/forge.mjs comment reports/lanes.md
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

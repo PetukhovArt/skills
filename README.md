@@ -1,6 +1,6 @@
 # Skills
 
-My agent skills, the ones that earned a place in my daily work. Each one is small and harness-agnostic: plain prose that works with any model, on any OS, in Claude Code, Codex, Cursor and other Agent Skills harnesses. Adapt them freely.
+My agent skills, the ones that earned a place in my daily work. Each one is small and harness-agnostic: plain prose that works with any model, on any OS, in Claude Code, Codex, Antigravity, Cursor and other Agent Skills harnesses. Adapt them freely.
 
 ## Install
 
@@ -29,6 +29,15 @@ codex plugin add petukhovart-skills@petukhovart-skills
 </details>
 
 <details>
+<summary><strong>Antigravity</strong></summary>
+
+```bash
+agy plugin install https://github.com/PetukhovArt/skills
+```
+
+</details>
+
+<details>
 <summary><strong>Any other agent, or editable files</strong> (manual updates)</summary>
 
 ```bash
@@ -38,6 +47,16 @@ npx skills@latest add PetukhovArt/skills -a <agent>  # cursor, opencode, windsur
 To update, run `npx skills@latest update`, and re-run `add` to pick up new skills.
 
 </details>
+
+## Use
+
+A user-invoked skill runs only when you name it:
+
+| Agent | Type |
+|---|---|
+| Claude Code | `/setup-ci-health`, or `/petukhovart-skills:setup-ci-health` from the plugin |
+| Codex | `$setup-ci-health`; `$` lists what is installed |
+| Antigravity | `/setup-ci-health`, or `/petukhovart-skills:setup-ci-health` from the plugin |
 
 ## Skills
 
@@ -55,6 +74,12 @@ User-invoked skills run only when you type their name; model-invoked ones the ag
 #### User-invoked
 
 - [`raise-the-bar`](./skills/shape/raise-the-bar/SKILL.md): before any work starts, rewrites a task to the bar a top professional would set: the outcome behind it, a specific hard target, the raw material, the field's instruments and an outside judge.
+
+### Build
+
+#### User-invoked
+
+- [`setup-ci-health`](./skills/build/setup-ci-health/SKILL.md): measures a project's CI and rebuilds it as two lanes: a fast verdict on every change that runs only what the diff can break, and a scheduled full run with a watcher that reports a red trunk and, when you allow it, has an agent fix it. Any stack, the runner in your CI's own language if you want it, GitHub or GitLab, a health score for each run, before and after numbers for your lead.
 
 ## License
 

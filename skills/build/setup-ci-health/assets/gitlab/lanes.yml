@@ -1,0 +1,86 @@
+workflow:
+  name: '$PIPELINE_NAME'
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        LANE: fast
+        PIPELINE_NAME: 'Fast lane'
+    - if: $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && $LANE == "sentinel"
+      variables:
+        PIPELINE_NAME: 'Sentinel'
+    # Few merges a day: the full lane on each push to the trunk, instead of a schedule.
+    # - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    #   variables:
+    #     LANE: full
+    #     PIPELINE_NAME: 'Full lane'
+    - if: $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/
+      variables:
+        LANE: full
+        PIPELINE_NAME: 'Full lane'
+
+stages: [verdict, comment]
+
+.lane:
+  stage: verdict
+  # The project's own image, with Node 20 or newer, or with the language of a ported runner.
+  image: node:24
+  before_script:
+    - echo "replace with the toolchain and the dependency cache"
+  artifacts:
+    when: always
+    paths: [reports/]
+    expire_in: 7 days
+
+fast-lane:
+  extends: .lane
+  rules:
+    - if: $LANE == "fast"
+  interruptible: true
+  timeout: 15 minutes
+  script:
+    - node ci/lanes.mjs --lane fast
+
+# In a job of its own with the script of the trunk, so that code from the change never sees its token.
+comment:
+  stage: comment
+  image: node:24
+  rules:
+    - if: $LANE == "fast"
+      when: always
+  needs: [fast-lane]
+  interruptible: true
+  allow_failure: true
+  environment:
+    name: lane-comment
+    action: access
+  script:
+    - git fetch --quiet --depth=1 origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+    - git checkout --quiet FETCH_HEAD -- ci
+    - node ci/forge.mjs comment reports/lanes.md
+
+full-lane:
+  extends: .lane
+  rules:
+    - if: $LANE == "full"
+  timeout: 1 hour
+  environment:
+    name: full-lane
+    action: access
+  script:
+    - node ci/lanes.mjs --lane full --skip-if-green
+
+sentinel:
+  extends: .lane
+  rules:
+    - if: $LANE == "sentinel"
+  variables:
+    GIT_DEPTH: 0
+  resource_group: sentinel
+  environment:
+    name: sentinel
+    action: access
+  timeout: 2 hours
+  script:
+    - node ci/sentinel.mjs
