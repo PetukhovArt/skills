@@ -1,5 +1,13 @@
 # petukhovart-skills
 
+## 0.4.0
+
+### Minor Changes
+
+- [`70c4f4f`](https://github.com/PetukhovArt/skills/commit/70c4f4fd95a5a469423230aa23311fb4ee498aeb) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `setup-ci-health` sets targets near the limit of the project: it splits the critical path of a typical verdict into losses and work, computes how fast the pipeline could be, shows today, a safe and a bold number, asks for a measurement behind every "cannot be faster", and turns the reached time into the budget. It now goes over every tool, the package manager, the test runner and the bundler included. `stats.mjs` prints the whole critical path with its waits, and how long the trunk stays red.
+
+- [`6d79104`](https://github.com/PetukhovArt/skills/commit/6d791044eb2d6ead278bed8223e6a18ace573bd3) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `setup-ci-health` looks for slow linters, formatters and type checkers while it maps the checks, measures a faster replacement on the project itself and asks whether to replace the old tool, before the plan and not at the end of the work.
+
 ## 0.3.0
 
 ### Minor Changes
