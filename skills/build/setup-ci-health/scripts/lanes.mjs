@@ -443,7 +443,10 @@ const main = async () => {
     return
   }
 
-  if (values['skip-if-green'] && (await alreadyGreen(config))) return
+  if (values['skip-if-green']) {
+    if (await alreadyGreen(config)) return
+    delete process.env.GITLAB_TOKEN
+  }
 
   stopChildrenOnExit()
   const started = Date.now()

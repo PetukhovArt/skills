@@ -27,6 +27,7 @@ const LOG_TAIL = 60
 const MAX_PATCH = 20_000
 const FORGE_TOKENS = ['GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN', 'CI_JOB_TOKEN']
 const RUNNER_TOKENS = ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+const STEP_FILES = ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE']
 const ALWAYS_PROTECTED = ['.github/**', '.gitlab-ci.yml', '.gitlab/**', '**/CODEOWNERS']
 const NO_HOOKS = '/dev/null/no-hooks'
 const DEFAULTS = {
@@ -85,6 +86,14 @@ export const redChecksIn = text => {
   }
 }
 
+const cleanEnv = () => {
+  const tokens = [...FORGE_TOKENS, ...RUNNER_TOKENS]
+  const secrets = tokens.map(name => process.env[name]).filter(Boolean)
+  const isUnsafe = ([key, value]) =>
+    [...tokens, ...STEP_FILES].includes(key) || secrets.some(secret => value.includes(secret))
+  return Object.fromEntries(Object.entries(process.env).filter(entry => !isUnsafe(entry)))
+}
+
 const git = (args, cwd, env = {}) => {
   try {
     return execFileSync('git', ['-c', 'core.quotePath=false', '-c', `core.hooksPath=${NO_HOOKS}`, ...args], {
@@ -92,7 +101,7 @@ const git = (args, cwd, env = {}) => {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 256 << 20,
-      env: { ...process.env, ...env },
+      env: { ...cleanEnv(), ...env },
       windowsHide: true,
     }).trim()
   } catch (error) {
@@ -177,13 +186,6 @@ const reportBody = ({ latest, branch, found, settings }) => {
     '',
     ...found.jobs.map(job => details(`End of the ${job.name} log`, tail(job.log))),
   ].join('\n')
-}
-
-const cleanEnv = () => {
-  const names = [...FORGE_TOKENS, ...RUNNER_TOKENS]
-  const secrets = names.map(name => process.env[name]).filter(Boolean)
-  const carriesSecret = ([key, value]) => names.includes(key) || secrets.some(secret => value.includes(secret))
-  return Object.fromEntries(Object.entries(process.env).filter(entry => !carriesSecret(entry)))
 }
 
 const identity = cwd => {

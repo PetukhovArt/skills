@@ -56,7 +56,7 @@ See it red once: a failing check on a scratch branch with the publishing step re
 Templates: [fast-lane.yml](../assets/github/fast-lane.yml), [full-lane.yml](../assets/github/full-lane.yml), [sentinel.yml](../assets/github/sentinel.yml).
 
 - **Select inside the lane, not with `paths`.** A required workflow skipped by a path filter stays pending and blocks the merge. A lane that finds nothing to do reports green.
-- **`fetch-depth: 2`.** A pull request run checks out the merge commit; its first parent is the trunk, and the difference is exactly the change.
+- **`fetch-depth: 2`.** A pull request run checks out the merge commit; its first parent is the trunk, and the difference is exactly the change. A push of several commits or a merge queue needs an older base, which the script fetches in a public repository; in a private one set `fetch-depth: 0` for those triggers.
 - **`merge_group`** must be a trigger of every required workflow before a merge queue is turned on, or the queue waits for a check that never reports.
 - **`schedule`** runs on the default branch only, can be late, most of all at the start of an hour, and is turned off in a public repository after 60 days without activity. For a release branch, a scheduled job calls `gh workflow run full-lane.yml --ref <branch>`.
 - **`GITHUB_TOKEN` and new pull requests.** Checks on a pull request opened with it wait for someone to press "Approve workflows to run". For fixes that verify themselves, give the sentinel a GitHub App token or a fine-grained personal token: Actions read, Issues write, Contents and Pull requests write (read is enough in `notify`).

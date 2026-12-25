@@ -7,7 +7,7 @@ workflow:
       variables:
         LANE: fast
         PIPELINE_NAME: 'Fast lane'
-    - if: $CI_PIPELINE_SOURCE == "schedule" && $LANE == "sentinel"
+    - if: $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && $LANE == "sentinel"
       variables:
         PIPELINE_NAME: 'Sentinel'
     # Few merges a day: the full lane on each push to the trunk, instead of a schedule.

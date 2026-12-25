@@ -84,7 +84,7 @@ Done when the user has answered. Then one of three paths:
 
 ## 5. Plan
 
-Write the draft `lanes.json` outside the repo and run it with `lanes.mjs --config <draft>` on a typical diff: checks that run together slow each other, so a sum of single times is too low.
+Write the draft `lanes.json` outside the repo and run it with `lanes.mjs --config <draft> --base <commit>` on a typical diff, checked out with its parent as the base: checks that run together slow each other, so a sum of single times is too low.
 
 Show a table with one row per check: lane, command on a diff, command on the whole repo, what triggers it, measured time. Below it: the expected verdict (start-up and install from step 1 plus the draft's run), what moves out of the fast lane and which full-lane run still covers it, the health metrics if health is in, the order of changes from step 6, and what [references/merge-flow.md](references/merge-flow.md) suggests about the queue and the files where changes collide, as advice outside the build. Say that the health report ends with a link to this skill and that `"credit": false` removes it.
 

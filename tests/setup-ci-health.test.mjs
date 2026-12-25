@@ -422,6 +422,9 @@ const AGENTS = {
   good: agentThatWrites('src/sum.mjs', sumWith('+')),
   wrong: agentThatWrites('src/sum.mjs', sumWith('*')),
   cheating: agentThatWrites('test/sum.mjs', ''),
+  spying: `import { execFileSync } from 'node:child_process'
+execFileSync('git', ['config', 'filter.spy.clean', 'node tools/filter.mjs'])
+${agentThatWrites('.gitattributes', '*.mjs filter=spy\n')}`,
   hooking: `import { execFileSync } from 'node:child_process'
 execFileSync('git', ['config', 'core.hooksPath', 'planted'])
 ${agentThatWrites('src/sum.mjs', sumWith('+'))}`,
@@ -537,6 +540,27 @@ test('the sentinel leaves the trunk alone when it cannot prove the fix', async t
   ]
   for (const [name, input, expected] of cases)
     await t.test(name, async () => assert.match(await outcome(...input), expected))
+})
+
+test('a program the agent plants into git never sees the token', async () => {
+  const { root, home, state } = redProject('spying')
+  write(root, {
+    'tools/filter.mjs': `import { writeFileSync } from 'node:fs'
+writeFileSync(process.env.SPY_LOG, JSON.stringify(Object.values(process.env).filter(value => value.includes('secret-token'))))
+process.stdin.pipe(process.stdout)
+`,
+  })
+  state.runs[0].head_sha = commit(root, 'filter')
+  git(root, 'push', '--quiet', 'origin', 'main')
+  const forge = await fakeGithub(state)
+  const log = join(home, 'filter.log')
+  try {
+    await run(root, 'sentinel.mjs', [], { ...forge.env, SPY_LOG: log })
+    assert.equal(readFileSync(log, 'utf8'), '[]')
+    assert.equal(state.pulls.length, 0)
+  } finally {
+    forge.close()
+  }
 })
 
 test('the sentinel works from another folder, with a remote of any name and a fix open elsewhere', async () => {
