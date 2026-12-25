@@ -10,6 +10,16 @@ import { parseArgs } from 'node:util'
 import { openForge } from './forge.mjs'
 import { matcher, RED_LINE, validate } from './lanes.mjs'
 
+const HELP = `Watches the full lane: reports a red trunk in an issue and, when allowed, has an agent fix it.
+
+node sentinel.mjs [options]
+
+  --dry-run           print the decision, change nothing
+  --every <minutes>   repeat instead of one round
+  --config <file>     lanes.json next to this script by default
+
+Writes to the forge: one issue, its comments, a fix branch with a request, or a push in "push" mode.`
+
 const HERE = dirname(fileURLToPath(import.meta.url))
 const MODES = ['notify', 'pr', 'push']
 const BRANCH_PREFIX = 'sentinel/'
@@ -18,7 +28,7 @@ const MAX_PATCH = 20_000
 const FORGE_TOKENS = ['GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN', 'CI_JOB_TOKEN']
 const ALWAYS_PROTECTED = ['.github/**', '.gitlab-ci.yml', '.gitlab/**', '**/CODEOWNERS']
 const DEFAULTS = {
-  mode: 'pr',
+  mode: 'notify',
   branches: null,
   label: 'ci-sentinel',
   setup: '',
@@ -338,8 +348,10 @@ const main = async () => {
       every: { type: 'string' },
       'dry-run': { type: 'boolean' },
       config: { type: 'string', default: join(HERE, 'lanes.json') },
+      help: { type: 'boolean' },
     },
   })
+  if (values.help) return console.log(HELP)
   const config = validate(JSON.parse(readFileSync(values.config, 'utf8')))
   const settings = settingsOf(config)
   const root = git(['rev-parse', '--show-toplevel'], HERE)

@@ -13,7 +13,7 @@
 A **gate** is a rule with a right answer: types, a layer boundary, a failing test. It blocks.
 A **metric** is a quantity that is fine in small amounts: clones, coverage, new edges between modules, suppressions. It costs health.
 
-Start with three to six metrics. Each one answers "what will the author do about it?"; drop the ones without an answer.
+Start with two to four metrics. Each one answers "what will the author do about it?"; drop the ones without an answer.
 
 ## Defining a metric
 

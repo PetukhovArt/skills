@@ -3,10 +3,14 @@ name: Full lane
 on:
   schedule:
     - cron: '17 6-18 * * 1-5'
+  # Few merges a day: replace the schedule with these two lines.
+  # push:
+  #   branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: full-lane-${{ github.ref }}
+  group: full-lane-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

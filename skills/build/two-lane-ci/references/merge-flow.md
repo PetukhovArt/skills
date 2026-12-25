@@ -13,7 +13,7 @@ Use the numbers of step 1: `M` merges in the busiest hour, `V` minutes per verdi
 | Situation | Choice |
 |---|---|
 | The arithmetic holds and the full lane is red from combined changes more than once a week | Turn the queue on |
-| Escapes from combined changes are rare | No queue. The full lane finds them within the hour and the sentinel fixes them |
+| Escapes from combined changes are rare | No queue. The next full lane finds them, and the list of suspects is short |
 | The platform has no queue for this project | The same, plus "branch must be up to date" only if `M × V` is small |
 
 Availability: GitHub offers the queue in public repositories of organizations and in private ones on Enterprise Cloud, so not in a personal account. GitLab merge trains need Premium or Ultimate.

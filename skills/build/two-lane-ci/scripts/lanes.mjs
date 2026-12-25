@@ -6,6 +6,20 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
+const HELP = `Runs the checks of lanes.json that a change can break, or all of them.
+
+node lanes.mjs [options]
+
+  --lane fast|full    fast (default) follows the diff, full runs everything
+  --list              print what would run, and run nothing
+  --only <a,b>        only these checks
+  --base <commit>     compare with this commit instead of the detected one
+  --jobs <n>          checks at once
+  --config <file>     lanes.json next to this script by default
+  --reports <folder>  where lanes.md and lanes.json go, reports/ by default
+
+Exit code: 0 green, 1 red, 2 a broken config or option.`
+
 export const MARKER = '<!-- two-lane-ci -->'
 export const RED_LINE = 'LANES_RED'
 
@@ -91,6 +105,8 @@ export const validate = config => {
   const problems = unknownKeys(config, CONFIG_KEYS).map(key => `unknown key "${key}"`)
   if (!config.trunk) problems.push('"trunk" is missing: the branch every change merges into')
   if (!config.checks?.length) problems.push('"checks" is empty')
+  if (config.health !== undefined && config.health !== false && typeof config.health?.min !== 'number')
+    problems.push('"health" is false or { "min": <number> }')
   const names = (config.checks ?? []).map(check => check.name)
   for (const name of new Set(names.filter((name, i) => names.indexOf(name) !== i)))
     problems.push(`check "${name}": the name is used twice`)
@@ -139,8 +155,15 @@ const present = ref => {
   return resolve()
 }
 
+const pushedFrom = (env, trunk) => {
+  if (env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF_NAME === trunk) return readEvent(env).before
+  if (env.CI_PIPELINE_SOURCE === 'push' && env.CI_COMMIT_BRANCH === trunk) return env.CI_COMMIT_BEFORE_SHA
+}
+
 const findBase = (env, trunk, flag) => {
   if (flag) return present(flag)
+  const before = pushedFrom(env, trunk)
+  if (before) return present(before)
   const testsMergeCommit =
     env.GITHUB_EVENT_NAME === 'pull_request' ||
     ['merged_result', 'merge_train'].includes(env.CI_MERGE_REQUEST_EVENT_TYPE)
@@ -307,14 +330,20 @@ const dot = (result, cost) => {
   return result.state === 'ok' ? '🟢' : '🟡'
 }
 
+const title = ({ lane, health, seconds, red }) => {
+  const place = `${lane} lane · ${clock(seconds)}`
+  if (health === null) return `${red.length ? '🔴 Red' : '🟢 Green'} · ${place}`
+  const tone = red.length || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
+  return `${tone} Health ${health.toFixed(1)} / 10 · ${place}`
+}
+
 export const renderMarkdown = ({ lane, health, costs, results, seconds, budget, red, credit }) => {
   const ran = results.filter(result => result.state !== 'skip')
   const skipped = results.filter(result => result.state === 'skip').map(result => result.name)
   const slowest = [...ran].sort((a, b) => b.seconds - a.seconds)[0]
-  const tone = red.length || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
   const lines = [
     MARKER,
-    `### ${tone} Health ${health.toFixed(1)} / 10 · ${lane} lane · ${clock(seconds)}`,
+    `### ${title({ lane, health, seconds, red })}`,
     '',
     '| | Check | Result | Time | Cost | Scope |',
     '|---|---|---|---|---|---|',
@@ -355,8 +384,10 @@ const main = async () => {
       config: { type: 'string', default: join(dirname(fileURLToPath(import.meta.url)), 'lanes.json') },
       reports: { type: 'string', default: 'reports' },
       list: { type: 'boolean' },
+      help: { type: 'boolean' },
     },
   })
+  if (values.help) return console.log(HELP)
   const { lane } = values
   if (!LANES.includes(lane)) throw new ConfigError(`--lane is ${LANES.join(' or ')}`)
   const config = validate(JSON.parse(readFileSync(values.config, 'utf8')))
@@ -381,7 +412,7 @@ const main = async () => {
     },
   }))
   const results = await runPool(tasks, size)
-  const { health, costs } = scoreHealth(results)
+  const { health, costs } = config.health === false ? { health: null, costs: {} } : scoreHealth(results)
   const seconds = (Date.now() - started) / 1000
   const red = results.filter(result => result.state === 'red' && result.blocking).map(result => result.name)
   for (const result of results.filter(result => result.state === 'red'))
@@ -398,8 +429,8 @@ const main = async () => {
   )
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown)
 
-  console.log(`\nHealth ${health.toFixed(1)} / 10, ${lane} lane, ${clock(seconds)}`)
-  const low = config.health?.min !== undefined && health < config.health.min
+  console.log(`\n${title(report)}`)
+  const low = health !== null && health < (config.health?.min ?? 0)
   if (red.length) console.log(`${RED_LINE} ${JSON.stringify(red)}`)
   else if (low) console.log(`Health is under the minimum of ${config.health.min}`)
   if (red.length || low) process.exitCode = 1
@@ -407,6 +438,7 @@ const main = async () => {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
   await main().catch(error => {
-    console.error(error instanceof ConfigError ? `lanes: ${error.message}` : error)
+    const expected = error instanceof ConfigError || error.code?.startsWith('ERR_PARSE_ARGS')
+    console.error(expected ? `lanes: ${error.message}` : error)
     process.exitCode = 2
   })

@@ -3,6 +3,9 @@ name: Fast lane
 on:
   pull_request:
   merge_group:
+  # Commits pushed straight to the trunk:
+  # push:
+  #   branches: [main]
 
 concurrency:
   group: fast-lane-${{ github.event.pull_request.number || github.sha }}

@@ -336,7 +336,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       process.exitCode = 1
     })
   else {
-    console.error('usage: forge.mjs comment <file.md> | forge.mjs green <sha>')
-    process.exitCode = 2
+    const help = command === '--help'
+    const usage = [
+      'forge.mjs comment <file.md>   create or update the comment of this pull or merge request',
+      'forge.mjs green <sha>         exit 0 when the full lane already passed on this commit',
+    ]
+    console[help ? 'log' : 'error'](usage.join('\n'))
+    process.exitCode = help ? 0 : 2
   }
 }

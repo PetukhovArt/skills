@@ -26,8 +26,8 @@ One attempt per commit, `maxAttempts` per issue. While a fix is open for review,
 
 | `mode` | Effect | Use it when |
 |---|---|---|
-| `notify` | the issue only | the first week: is the full lane stable, are the suspects right? |
-| `pr` | a pull or merge request with the fix | the default |
+| `notify` | the issue only | the default, and the first week: is the full lane stable, are the suspects right? |
+| `pr` | a pull or merge request with the fix | the issues named the right suspects and the failures were real |
 | `push` | the fix goes to the trunk; if the trunk moved, it is rebased and verified again; if the push is refused, a request is opened | ten fixes in a row were merged without edits, the red trunk stops the team, and the owner agreed in writing |
 
 ## Where it runs
@@ -52,7 +52,7 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 
 | Key of `sentinel` | Default |
 |---|---|
-| `mode` | `pr` |
+| `mode` | `notify` |
 | `agent` | required unless `mode` is `notify` |
 | `setup` | none; the install command for a fresh worktree |
 | `branches` | the trunk; add release branches here |

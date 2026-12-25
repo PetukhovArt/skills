@@ -10,6 +10,11 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "schedule" && $LANE == "sentinel"
       variables:
         PIPELINE_NAME: 'Sentinel'
+    # Few merges a day: the full lane on each push to the trunk, instead of a schedule.
+    # - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    #   variables:
+    #     LANE: full
+    #     PIPELINE_NAME: 'Full lane'
     - if: $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/
       variables:
         LANE: full

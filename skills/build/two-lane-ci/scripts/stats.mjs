@@ -1,10 +1,24 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { openForge } from './forge.mjs'
+
+const HELP = `Measures how long changes wait for CI. Reads the forge, changes nothing.
+
+node stats.mjs --trunk <branch> [options]
+
+  --trunk <branch>    the branch changes merge into
+  --out <file>        save the numbers as JSON, for a later --against
+  --against <file>    show the change since that file
+  --workflow <name>   one workflow file (GitHub) or pipeline name (GitLab)
+  --last <n>          runs to read, 100 by default
+  --since, --until    ISO dates that bound the window
+
+Prints a Markdown report. Needs a signed-in gh or glab, or GITHUB_TOKEN / GITLAB_TOKEN.`
 
 const CONCURRENCY = 8
 const HOUR_MS = 3_600_000
@@ -299,14 +313,20 @@ const main = async () => {
       since: { type: 'string' },
       until: { type: 'string' },
       against: { type: 'string' },
-      json: { type: 'boolean' },
+      out: { type: 'string' },
+      help: { type: 'boolean' },
     },
   })
+  if (values.help) return console.log(HELP)
   if (!values.trunk) throw new Error('--trunk <branch> is missing: the branch changes merge into')
   const { trunk, workflow, since, until } = values
+  const before = values.against && JSON.parse(readFileSync(values.against, 'utf8'))
   const stats = await collect({ trunk, workflow, since, until, limit: Number(values.last) })
-  if (values.json) console.log(JSON.stringify(stats, null, 2))
-  else console.log(render(stats, values.against && JSON.parse(readFileSync(values.against, 'utf8'))))
+  console.log(render(stats, before))
+  if (!values.out) return
+  mkdirSync(dirname(values.out), { recursive: true })
+  writeFileSync(values.out, JSON.stringify(stats, null, 2))
+  console.log(`Saved: ${values.out}`)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)

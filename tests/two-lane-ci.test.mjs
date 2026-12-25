@@ -128,6 +128,23 @@ test('the fast lane runs only what the diff touches and widens when it cannot be
     assert.equal(seen.docs.state, 'ok')
     assert.equal(seen.tests.state, 'skip')
   })
+  for (const forge of ['github', 'gitlab'])
+    await t.test(`a ${forge} push to the trunk is compared with the trunk before it`, async () => {
+      git(root, 'switch', '--quiet', 'main')
+      const before = git(root, 'rev-parse', 'HEAD')
+      write(root, { 'src/a.ts': `pushed to ${forge}` })
+      commit(root, 'first of the push')
+      write(root, { 'docs/x.md': forge })
+      commit(root, 'second of the push')
+      write(root, { 'reports/event.json': { before } })
+      const env = {
+        github: { GITHUB_EVENT_NAME: 'push', GITHUB_REF_NAME: 'main', GITHUB_EVENT_PATH: 'reports/event.json' },
+        gitlab: { CI_PIPELINE_SOURCE: 'push', CI_COMMIT_BRANCH: 'main', CI_COMMIT_BEFORE_SHA: before },
+      }[forge]
+      const result = await run(root, 'lanes.mjs', [], { CI: 'true', ...env })
+      assert.equal(result.code, 0, result.output)
+      assert.deepEqual([byName(root).tests.mode, byName(root).docs.mode], ['diff', 'diff'])
+    })
 })
 
 test('a red check fails the lane, a report check only costs health', async () => {
@@ -195,9 +212,9 @@ test('a project without pull requests is measured on pushes to the trunk', async
     pulls: [],
   })
   try {
-    const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--json'], forge.env)
+    const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--out', 'saved/before.json'], forge.env)
     assert.equal(code, 0, output)
-    const { window, summary, jobs, lastJob } = JSON.parse(output)
+    const { window, summary, jobs, lastJob } = JSON.parse(readFileSync(join(root, 'saved', 'before.json'), 'utf8'))
     assert.deepEqual([window.source, window.verdicts, window.green], ['pushes', 2, 1])
     assert.equal(summary.verdictMedian, 40)
     assert.equal(jobs.find(({ name }) => name === 'mac').median, null)
@@ -270,7 +287,7 @@ const redProject = (agent, { settings = {}, source = sumWith('-') } = {}) => {
       trunk: 'main',
       fullLane: 'full-lane.yml',
       checks: [{ name: 'tests', run: 'node test/sum.mjs' }],
-      sentinel: { agent: 'node agent.mjs', protected: ['test/**'], ...settings },
+      sentinel: { mode: 'pr', agent: 'node agent.mjs', protected: ['test/**'], ...settings },
     },
   })
   const sha = git(place.root, 'rev-parse', 'HEAD')

@@ -29,11 +29,18 @@
       "when": ["src/**", "!**/*.md"]
     },
     {
-      "name": "clones",
-      "run": "npx jscpd src",
-      "lanes": ["full"],
+      "name": "new-clones",
+      "run": "npx jscpd src --baseline-from-ref {base} --fail-on-new-clones",
+      "all": "npx jscpd src",
+      "when": ["src/**"],
+      "lanes": ["fast"],
       "report": true,
-      "metric": { "number": "Found (\\d+) exact clones", "good": 0, "bad": 10 }
+      "metric": { "count": "\\[NEW\\]", "good": 0, "bad": 5 }
+    },
+    {
+      "name": "dead-code",
+      "run": "npx knip --check-suppressions",
+      "lanes": ["full"]
     },
     {
       "name": "build",
@@ -44,6 +51,6 @@
   "sentinel": {
     "mode": "notify",
     "setup": "npm ci",
-    "protected": ["package.json", "tsconfig*.json", ".oxlintrc.json", "stratum.config.jsonc", "stratum.baseline.json"]
+    "protected": ["package.json", "tsconfig*.json", ".oxlintrc.json", "stratum.config.jsonc", "stratum.baseline.json", ".knip-suppressions.json"]
   }
 }

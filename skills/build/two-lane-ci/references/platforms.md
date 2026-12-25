@@ -1,5 +1,6 @@
 # Platforms: pipeline files and their traps
 
+- [A release waits for the checks](#a-release-waits-for-the-checks)
 - [GitHub](#github)
 - [GitLab](#gitlab)
 - [Other forges](#other-forges)
@@ -8,9 +9,32 @@ The pipeline file stays thin: checkout, toolchain, one `lanes.mjs` line. What ru
 
 **Several operating systems.** The fast lane runs on the one most of the team ships on, usually Linux; the full lane is a matrix of the same `lanes.mjs` line over all of them, with the OS in the name of the uploaded report. A check that breaks on one OS often (paths, shells, native modules) stays in the fast lane as a second small job.
 
-**Direct pushes to the trunk.** A lane that runs on requests never sees them. Either protect the trunk with the required check, or add a push to the trunk as a trigger of the fast lane; there it compares with the previous commit: `--base HEAD^`.
+**Direct pushes to the trunk.** A lane that runs on requests never sees them. Either protect the trunk with the required check, or add a push to the trunk as a trigger of the fast lane: `lanes.mjs` then compares with the trunk before the push, so every commit of the push is covered.
+
+**Few merges a day.** Run the full lane on each push to the trunk instead of on a schedule: the templates have the lines, commented out.
 
 **A step that is an action or a service** (a composite action, a container, a benchmark that posts a comment) cannot be a `lanes.mjs` command. It stays a separate job, triggered by its own files, and is listed next to the lane in the plan.
+
+## A release waits for the checks
+
+A publishing job that starts from the same push as the checks does not wait for them. Make it depend on them.
+
+GitHub: `full-lane.yml` has the `workflow_call` trigger, so the release workflow runs it as its first job. The publishing job stays where it is, which matters to registries that trust a workflow by its file name.
+
+```yaml
+jobs:
+  checks:
+    uses: ./.github/workflows/full-lane.yml
+    permissions: { contents: read, actions: read }
+  publish:
+    needs: checks
+```
+
+Without lanes the same works with the project's own CI workflow: add `workflow_call:` to its `on:`. If its `concurrency` group is a fixed name, put `${{ github.workflow }}` into it, or the called run and the ordinary one cancel each other.
+
+GitLab: put both jobs in one pipeline and give the publishing job `needs: [full-lane]`, with a rule that starts the full lane in the pipelines that publish (a tag, or a push to the trunk).
+
+See it red once: a failing check on a scratch branch with the publishing step replaced by `echo`.
 
 ## GitHub
 
