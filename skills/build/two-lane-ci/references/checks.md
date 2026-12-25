@@ -1,91 +1,92 @@
-# Checks: how each one follows the diff
+# Checks: choosing them on the spot and following the diff
 
-Tools are examples per stack. Prefer the one the project has, and read its `--help` before writing a command: flags move between versions.
+This file names no tools on purpose. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
 
-- [Three kinds of check](#three-kinds-of-check)
+- [Choosing a tool](#choosing-a-tool)
+- [How a check follows the diff](#how-a-check-follows-the-diff)
 - [What a full set covers](#what-a-full-set-covers)
-- [Commands by stack](#commands-by-stack)
 - [Writing lanes.json](#writing-lanesjson)
-- [What an import graph cannot see](#what-an-import-graph-cannot-see)
+- [What a dependency graph cannot see](#what-a-dependency-graph-cannot-see)
 
-## Three kinds of check
+## Choosing a tool
 
-| Kind | Examples | On a diff |
-|---|---|---|
-| **Per file** | formatter, syntactic lint, secret scan | changed files only, `perFile: true`; deletions do not matter |
-| **By dependents** | tests, architecture rules | changed files plus whatever imports them; a deletion runs the whole set |
-| **Whole program** | type check, compile, dead code | always whole; speed comes from an incremental cache, not from a file list |
+For each kind of check the project needs, stop at the first that works:
+
+1. **A rule or an option of a tool the project already runs.** Read its config and the `--help` of the installed version, not what you remember of it.
+2. **The standard tool of the language or the build system**, the one that ships with the toolchain.
+3. **An established tool of that ecosystem.** Look it up now, in the package registry and its current documentation. It qualifies when it runs without a person, returns a non-zero exit code on a finding, works on every OS the team uses, had a release within a year and has a license the project can accept.
+4. **A small project script**, for rules about the project itself or about the diff.
+
+Try the candidate on the whole repo before proposing it: the number of findings, the time, and three findings read in the code. Propose one tool per kind, with those numbers. One rule lives in one tool: when a new tool takes over a rule, turn it off in the old one in the same change.
+
+A repository with several languages gets this choice once per language.
+
+## How a check follows the diff
+
+Ask the installed tool in this order and take the first yes:
+
+1. **Does it accept a list of files and judge each one alone** (formatters, most linters)? `{files}` with `perFile: true`: deletions do not matter.
+2. **Can it compare with a commit, or keep a baseline of old findings?** `{base}`, or the baseline file, which then belongs in `protected`.
+3. **Does the build tool know what depends on what?** Its "affected" command. A deleted file runs the whole set.
+4. **Does it keep a cache between runs** (compilers, type checkers, many test runners)? Always the whole command; the full lane writes the cache, the fast lane reads it.
+5. **None of these.** One check per component, each with the `when` globs of its folder and of the folders it uses. When even that is over the budget: the full lane.
+
+The last one needs nothing from the tool, so any project can follow the diff at least by component. A command that needs a map from files to components goes into a small project script.
+
+**Old violations.** Without a baseline or a diff mode, a tool can still judge only added lines: a filter takes its output and the diff and keeps the findings on those lines. A pipe hides the exit code of the first command, so check that a crash of the tool still turns the lane red.
+
+Two traps of "affected" commands: some return a special exit code when nothing is affected, which must count as green, and some treat everything or nothing as changed in a clone too shallow to hold the base.
 
 ## What a full set covers
 
-A list to hold the project against, not a list to install. One kind can already be covered by a rule of a tool the project has: look there first.
+A list to hold the project against, not a list to install.
 
-| Kind | Catches | On a diff | Tools |
-|---|---|---|---|
-| Types, lint, format, tests | | | [by stack](#commands-by-stack) |
-| Architecture | imports across layers, cycles, deep imports | changed files and their dependents | [by stack](#commands-by-stack) |
-| Architecture drift | new edges between modules that no rule forbids | a metric: `stratum-lint diff --base {base}` | stratum |
-| Duplication | copy-paste | new clones only: `jscpd src --baseline-from-ref {base} --fail-on-new-clones` | jscpd 5 (most languages), dupl (Go), PMD CPD |
-| Dead code | unused files and exports | needs the whole graph; blocks on new ones through a baseline: `knip --check-suppressions` | knip, stratum `unused-exports` and `unreachable-modules` (JS, TS); vulture (Python); deadcode (Go) |
-| Dependencies | unused, undeclared, known vulnerabilities | when a manifest or lock file changes; vulnerabilities on a schedule, since they appear without a change | knip, deptry, cargo-machete; npm audit, pip-audit, cargo-deny, govulncheck, OSV-Scanner |
-| Secrets | keys and tokens | new commits | gitleaks, trufflehog |
-| Suppressions | new `eslint-disable`, `@ts-ignore`, `# noqa`, `//nolint` | added lines | stratum `suppression`, a project script |
-| Project rules | a raw call instead of the wrapper, a raw color instead of a token, a missing test id | added lines or changed files | ast-grep, Semgrep, a custom rule of the linter, a project script |
-| Versions in step | the same version written in several manifests | when one of them changes | a project script |
-| Titles and messages | the format of commits and of the request | the request itself | commitlint, a project script |
-| Test quality | tests that depend on order, code no test reaches | full lane | random order (`vitest --sequence.shuffle`, pytest-randomly, `go test -shuffle=on`), coverage, Stryker, cargo-mutants |
-| Bundle | size, modules that must not ship | full lane, or when the entry points change | size-limit, a project script |
-| Protected configs | a change that switches a check off | when a check config changes | code owners |
-
-**Old violations.** A tool without a baseline or a diff mode of its own still can judge only added lines: [reviewdog](https://github.com/reviewdog/reviewdog) reads the output of a linter or a type checker and keeps the findings on them (`-filter-mode=added -fail-level=any -diff="git diff {base}"`). A pipe hides the exit code of the first command, so check that a crash of the tool still turns the lane red.
-
-## Commands by stack
-
-`{files}` and `{base}` are filled by `lanes.mjs`.
-
-| Stack | Per file | Types or compile | Architecture | Tests on a diff |
-|---|---|---|---|---|
-| TypeScript, JavaScript, Vue | `oxlint {files}`, `biome check {files}` | `tsc --noEmit --incremental`, `vue-tsc` | [`stratum-lint --changed={base}`](https://github.com/PetukhovArt/stratum), dependency-cruiser | `vitest related --run {files}`, `jest --findRelatedTests {files}` |
-| Python | `ruff check {files}` | mypy or pyright with its cache | import-linter, tach | pytest-testmon with its data file cached |
-| Go | `golangci-lint run --new-from-rev={base}` | `go vet ./...` | depguard, go-arch-lint | `go test ./...` with the build cache kept: unchanged packages come from the cache |
-| Rust | `cargo fmt --check` | `cargo clippy` with `target/` or sccache kept | cargo-deny, crate boundaries | `cargo nextest run -E 'rdeps(=crate)'` for the changed crates |
-| .NET | `dotnet format --verify-no-changes --include {files}` | `dotnet build` with the NuGet cache kept | ArchUnitNET, NetArchTest | `dotnet affected --from {base} --uncommitted none`, then `dotnet test affected.proj` |
-| C, C++ | clang-format, `clang-tidy-diff.py` | the build through ccache or sccache | include rules in a project script | affected targets of Bazel, or CTest labels per component |
-| JVM | ktlint, Checkstyle | Gradle with the build cache on | ArchUnit | `gradle check`: up-to-date tasks are skipped |
-| Monorepo tools | | | Nx module boundaries | `nx affected -t test --base={base}`, `turbo run test --affected` |
-| Any | gitleaks, ast-grep, Semgrep | | | |
-
-- `dotnet affected` exits with 166 when nothing is affected: wrap it so that code means success.
-- `turbo --affected` treats every package as changed in a clone too shallow to hold the base: fetch the history or set `TURBO_SCM_BASE`.
-- Commands that need a map from files to crates, projects or components go into a small project script called by the check.
-
-One rule lives in one tool. When a fast linter takes over a rule, turn it off in the slow one in the same change.
+| Kind | Catches | On a diff |
+|---|---|---|
+| Compile or type check | code that cannot work | whole, with a cache |
+| Lint and format | traps of the language, style noise in review | changed files |
+| Tests | changed behavior | tests that depend on the change |
+| Architecture | dependencies across layers, cycles, reaching past a public entry | changed files and what depends on them |
+| Architecture drift | new dependencies between modules that no rule forbids | a metric: the number of new edges |
+| Duplication | copy-paste | clones that the base does not have |
+| Dead code | files and symbols nobody uses | needs the whole graph; blocks on new ones through a baseline |
+| Dependencies | unused, undeclared, known vulnerabilities | when a manifest or lock file changes; vulnerabilities on a schedule too, since they appear without a change |
+| Secrets | keys and tokens | new commits |
+| Suppressions | new comments that switch a check off | added lines |
+| Project rules | a raw call instead of the project's wrapper, a missing required attribute | added lines or changed files |
+| Versions in step | one version written in several files | when one of them changes |
+| Titles and messages | the format of commits and of the request | the request itself |
+| Test quality | tests that depend on order, code no test reaches, tests that assert nothing | full lane: random order, coverage, mutation |
+| Artifact | size, parts that must not ship | full lane, or when what is packaged changes |
+| Protected configs | a change that switches a check off | when a check config changes; code owners |
 
 ## Writing lanes.json
+
+[lanes.example.json](../assets/lanes.example.json) shows the shape. Replace every `<...>` with what you chose above: `lanes.mjs` refuses a config that still has one.
 
 | Key of a check | Meaning |
 |---|---|
 | `name` | shown in the report; the sentinel uses it to repeat a red check |
 | `run` | the command, with `{files}` (changed files) or `{base}` (base commit) when it can follow the diff |
 | `all` | the command for the whole repo; required when `run` uses a placeholder |
-| `when` | globs that trigger it: `src/**/*.ts`, `!**/*.md`. Without it any change does |
+| `when` | globs that trigger it: `billing/**`, `!**/*.md`. Without it any change does |
 | `lanes` | `["fast"]`, `["full"]`; both by default |
 | `perFile` | deleted files are ignored |
 | `report` | never blocks |
 | `metric` | feeds the health score ([health.md](health.md)) |
 | `timeout` | seconds, 1800 by default |
-| `lock` | checks with the same word here run one after another: two `cargo` commands share one build folder, two suites share one port |
+| `lock` | checks with the same word here run one after another: two builds that share an output folder, two suites that share a port |
 
 Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds, `jobs` (checks at once, half the cores by default), `runAll` (globs that switch every check to the whole repo), `health` (`{ "min": 8 }` blocks below that score, `false` leaves the score out of the report), `credit` (the link under the report, `false` removes it), `sentinel`.
 
-`runAll` holds lock files, tool configs, the pipeline files and `ci/**`.
+`runAll` holds lock files, tool and build configs, the pipeline files and `ci/**`.
 
 A check that judges only new lines (comments, added suppressions) has no whole-repo form. Give `all` the same command against the previous commit, `HEAD~1` (not `HEAD^`: the Windows shell drops the `^`), and keep the check in the fast lane.
 
 Commands run through the system shell from the project root, so write them to work on every OS the team uses.
 
-## What an import graph cannot see
+## What a dependency graph cannot see
 
-Dynamic imports, files read at run time (tests that read the README or fixtures, so a document can break them), generated code, database migrations, environment files, assets, a test that starts a CLI. For each one, add a glob to `when` or `runAll`.
+Modules loaded by name at run time, files read at run time (tests that read documents or fixtures, so a document can break them), generated code, database migrations, environment files, assets, a test that starts a program. For each one, add a glob to `when` or `runAll`.
 
 The full lane shows what was missed. An **escape** is a check red in the full lane that was green or skipped in the fast lane of the change that broke it. After each escape, either widen a trigger or write down that the full lane is enough for it. More than one escape a week means the triggers are too narrow.

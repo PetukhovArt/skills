@@ -18,8 +18,8 @@ Start with two to four metrics. Each one answers "what will the author do about 
 ## Defining a metric
 
 ```json
-{ "name": "clones", "run": "npx jscpd src", "report": true,
-  "metric": { "number": "Found (\\d+) exact clones", "good": 0, "bad": 10, "weight": 1 } }
+{ "name": "clones", "run": "<clone detector>", "report": true,
+  "metric": { "number": "(\\d+) clones found", "good": 0, "bad": 10, "weight": 1 } }
 ```
 
 - `number`: a pattern with one group, the value itself.
@@ -38,4 +38,4 @@ Raise the minimum when the median rises, not on a date.
 
 ## Risk of a change
 
-Health describes the code. For "can this merge without a person", combine it with what the change touches: keep a list of paths where a person always reviews (payments, authorization, migrations, public API, the pipeline itself), enforced by code owners. A change outside that list, green and with health at the minimum or above, is a candidate for auto-merge. Start with documentation and dependency patches and widen the list as the escape count stays low ([checks.md](checks.md#what-an-import-graph-cannot-see)).
+Health describes the code. For "can this merge without a person", combine it with what the change touches: keep a list of paths where a person always reviews (payments, authorization, migrations, public API, the pipeline itself), enforced by code owners. A change outside that list, green and with health at the minimum or above, is a candidate for auto-merge. Start with documentation and dependency patches and widen the list as the escape count stays low ([checks.md](checks.md#what-a-dependency-graph-cannot-see)).

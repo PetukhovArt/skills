@@ -24,6 +24,7 @@ stages: [verdict]
 
 .lane:
   stage: verdict
+  # The project's own image, with Node 20 or newer added for the scripts.
   image: node:24
   before_script:
     - echo "replace with the toolchain and the dependency cache"

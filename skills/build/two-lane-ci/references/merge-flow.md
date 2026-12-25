@@ -29,7 +29,7 @@ With a queue, the fast lane is what runs in it. Keep the full lane out: one slow
 | Changelog | one small file per change, joined at release |
 | Lock file | regenerate it after a rebase, never merge it by hand; one bot updates dependencies |
 | Generated code, snapshots, baselines | regenerate in one command; `merge=ours` in `.gitattributes` plus a check that they are current |
-| Registry, list of routes, barrel file | each feature registers itself in its own folder |
+| Registry, list of routes, one file that re-exports everything | each feature registers itself in its own folder |
 | Translations | one file per feature |
 | A large class or store | split it along the parts that change separately; an architecture check keeps them apart |
 | Version field | written by the release job, not in changes |

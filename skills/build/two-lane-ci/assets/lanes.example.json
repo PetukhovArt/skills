@@ -2,55 +2,52 @@
   "trunk": "main",
   "fullLane": "full-lane.yml",
   "budget": 120,
-  "runAll": ["package-lock.json", "tsconfig*.json", ".oxlintrc.json", ".github/workflows/**", "ci/**"],
+  "runAll": ["<lock files>", "<build and check configs>", "<pipeline files>", "ci/**"],
   "checks": [
     {
-      "name": "types",
-      "run": "npx tsc --noEmit --incremental",
-      "when": ["**/*.{ts,tsx}"]
-    },
-    {
       "name": "lint",
-      "run": "npx oxlint {files}",
-      "all": "npx oxlint",
-      "when": ["**/*.{js,mjs,ts,tsx}"],
+      "run": "<linter> {files}",
+      "all": "<linter> <every source folder>",
+      "when": ["<source globs>"],
       "perFile": true
     },
     {
       "name": "architecture",
-      "run": "npx stratum-lint --changed={base}",
-      "all": "npx stratum-lint",
-      "when": ["src/**"]
+      "run": "<dependency checker> <its option for a base commit> {base}",
+      "all": "<dependency checker>",
+      "when": ["<source globs>"]
     },
     {
-      "name": "tests",
-      "run": "npx vitest related --run --passWithNoTests {files}",
-      "all": "npx vitest run",
-      "when": ["src/**", "!**/*.md"]
+      "name": "compile",
+      "run": "<compiler or type checker, with its cache on>",
+      "when": ["<source globs>"],
+      "lock": "build"
+    },
+    {
+      "name": "billing-tests",
+      "run": "<test runner> billing",
+      "when": ["billing/**", "shared/**", "!**/*.md"],
+      "lock": "build"
     },
     {
       "name": "new-clones",
-      "run": "npx jscpd src --baseline-from-ref {base} --fail-on-new-clones",
-      "all": "npx jscpd src",
-      "when": ["src/**"],
+      "run": "<clone detector> <its option for a base commit> {base}",
+      "all": "<clone detector>",
+      "when": ["<source globs>"],
       "lanes": ["fast"],
       "report": true,
-      "metric": { "count": "\\[NEW\\]", "good": 0, "bad": 5 }
+      "metric": { "count": "<pattern of a line that reports a new clone>", "good": 0, "bad": 5 }
     },
     {
-      "name": "dead-code",
-      "run": "npx knip --check-suppressions",
-      "lanes": ["full"]
-    },
-    {
-      "name": "build",
-      "run": "npm run build",
-      "lanes": ["full"]
+      "name": "release-build",
+      "run": "<release build>",
+      "lanes": ["full"],
+      "lock": "build"
     }
   ],
   "sentinel": {
     "mode": "notify",
-    "setup": "npm ci",
-    "protected": ["package.json", "tsconfig*.json", ".oxlintrc.json", "stratum.config.jsonc", "stratum.baseline.json", ".knip-suppressions.json"]
+    "setup": "<install command for a fresh checkout>",
+    "protected": ["<build and check configs>", "<baselines>"]
   }
 }

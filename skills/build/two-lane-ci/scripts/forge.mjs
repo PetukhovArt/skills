@@ -110,6 +110,7 @@ const github = (env, origin) => {
         sha: run.head_sha,
         state: stateOf(run),
         event: run.event,
+        workflow: run.workflow_id,
         createdAt: run.created_at,
         url: run.html_url,
         reran: run.run_attempt > 1,

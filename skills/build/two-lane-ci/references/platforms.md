@@ -1,5 +1,6 @@
 # Platforms: pipeline files and their traps
 
+- [A project without Node](#a-project-without-node)
 - [A release waits for the checks](#a-release-waits-for-the-checks)
 - [GitHub](#github)
 - [GitLab](#gitlab)
@@ -14,6 +15,14 @@ The pipeline file stays thin: checkout, toolchain, one `lanes.mjs` line. What ru
 **Few merges a day.** Run the full lane on each push to the trunk instead of on a schedule: the templates have the lines, commented out.
 
 **A step that is an action or a service** (a composite action, a container, a benchmark that posts a comment) cannot be a `lanes.mjs` command. It stays a separate job, triggered by its own files, and is listed next to the lane in the plan.
+
+## A project without Node
+
+The scripts are plain Node files without packages, so the project gets no `package.json` and no install step. The runner needs the `node` program, 20 or newer:
+
+- GitHub: add `actions/setup-node` to the `SETUP` step, next to the project's own toolchain.
+- GitLab and other container runners: use the project's own image and add the program to it: `COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node` in an image based on Debian or Ubuntu, the system package in others.
+- Hooks on people's machines: when the team has no Node, keep the hooks on the project's own tools and leave the lanes to CI.
 
 ## A release waits for the checks
 

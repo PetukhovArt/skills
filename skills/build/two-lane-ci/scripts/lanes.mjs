@@ -89,6 +89,12 @@ const metricProblems = metric => {
   return problems
 }
 
+const stringsIn = value =>
+  typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : []
+
+const unfilledIn = config =>
+  new Set(stringsIn(config).flatMap(text => text.match(/<[a-z](?:[^<>|&]*[^\s<>|&])?>/g) ?? []))
+
 const checkProblems = check => {
   const problems = unknownKeys(check, CHECK_KEYS).map(key => `unknown key "${key}"`)
   if (!/^[\w:.-]+$/.test(check.name ?? '')) problems.push('a name is letters, digits, "-", "_", ":" or "."')
@@ -103,6 +109,7 @@ const checkProblems = check => {
 
 export const validate = config => {
   const problems = unknownKeys(config, CONFIG_KEYS).map(key => `unknown key "${key}"`)
+  for (const text of unfilledIn(config)) problems.push(`${text} is still a placeholder: put the project's own value there`)
   if (!config.trunk) problems.push('"trunk" is missing: the branch every change merges into')
   if (!config.checks?.length) problems.push('"checks" is empty')
   if (config.health !== undefined && config.health !== false && typeof config.health?.min !== 'number')

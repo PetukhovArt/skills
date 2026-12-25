@@ -2,7 +2,7 @@
 
 Work from the top: each line is usually cheaper and worth more than the ones below. Change one thing, then measure it on real runs before the next.
 
-1. **Stop repeated work.** The same check in two jobs, two pipelines for one push, storybook or installers nobody opens. A new push cancels the run of the previous one.
+1. **Stop repeated work.** The same check in two jobs, two pipelines for one push, preview sites or installers nobody opens. A new push cancels the run of the previous one.
 2. **Move work to the full lane.** Builds, integration and end-to-end suites, coverage, mutation tests, scans of the whole repo.
 3. **Follow the diff.** [checks.md](checks.md).
 4. **Pay for start-up once.** Each job costs a queue slot, a container, a checkout and an install.

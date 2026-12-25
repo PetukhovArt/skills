@@ -15,7 +15,7 @@ node stats.mjs --trunk <branch> [options]
   --out <file>        save the numbers as JSON, for a later --against
   --against <file>    show the change since that file
   --workflow <name>   one workflow file (GitHub) or pipeline name (GitLab)
-  --last <n>          runs to read, 100 by default
+  --last <n>          commits to read, 100 by default, fewer when each starts many workflows
   --since, --until    ISO dates that bound the window
 
 Prints a Markdown report. Needs a signed-in gh or glab, or GITHUB_TOKEN / GITLAB_TOKEN.`
@@ -25,6 +25,8 @@ const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
 const MERGE_WINDOW_DAYS = 28
 const MAX_MERGES = 500
+const MAX_LISTED = 1000
+const MAX_RUNS = 400
 const SMALL_SAMPLE = 20
 
 export const quantile = (values, share) => {
@@ -49,11 +51,43 @@ const inParallel = async (items, work) => {
   return results
 }
 
-export const toVerdicts = runsWithJobs => {
+const firstRuns = runs => {
+  const byWorkflow = new Map()
+  for (const run of runs) {
+    const known = byWorkflow.get(run.workflow)
+    if (!known || run.createdAt < known.createdAt) byWorkflow.set(run.workflow, run)
+  }
+  return [...byWorkflow.values()]
+}
+
+export const pickCommits = (runs, limit, listedAll) => {
   const bySha = new Map()
-  for (const run of runsWithJobs) bySha.set(run.sha, [...(bySha.get(run.sha) ?? []), run])
-  return [...bySha.values()]
-    .filter(runs => runs.every(run => ['green', 'red'].includes(run.state)))
+  for (const run of runs) bySha.set(run.sha, [...(bySha.get(run.sha) ?? []), run])
+  const oldest = runs.at(-1)?.sha
+  if (!listedAll && bySha.size > 1) bySha.delete(oldest)
+  const picked = []
+  let lookups = 0
+  for (const all of bySha.values()) {
+    const settled = firstRuns(all).filter(run => run.state !== 'skipped')
+    if (!settled.length || !settled.every(run => ['green', 'red'].includes(run.state))) continue
+    lookups += settled.length
+    if (picked.length && (picked.length >= limit || lookups > MAX_RUNS)) break
+    picked.push(settled)
+  }
+  return picked
+}
+
+const startOf = job => Date.parse(job.finishedAt) - (job.seconds ?? 0) * 1000
+
+const holderOf = jobs => {
+  const byEnd = [...jobs].sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))
+  const chain = byEnd.slice(0, 1)
+  for (const job of byEnd) if (Date.parse(job.finishedAt) <= startOf(chain.at(-1))) chain.push(job)
+  return chain.reduce((longest, job) => ((job.seconds ?? 0) > (longest.seconds ?? 0) ? job : longest))
+}
+
+export const toVerdicts = commits => {
+  return commits
     .map(runs => {
       const jobs = runs.flatMap(run => run.jobs).filter(job => job.finishedAt && job.state !== 'skipped')
       const started = Math.min(...runs.map(run => Date.parse(run.createdAt)))
@@ -66,7 +100,7 @@ export const toVerdicts = runsWithJobs => {
         seconds: last && !reran ? (Date.parse(last.finishedAt) - started) / 1000 : null,
         queued: jobs.length ? Math.max(...jobs.map(job => job.queued ?? 0)) : null,
         runnerSeconds: sum(jobs.map(job => job.seconds)),
-        last: last?.name,
+        holder: last && holderOf(jobs).name,
         jobs,
       }
     })
@@ -89,7 +123,7 @@ const jobTable = verdicts => {
         red: share(jobs.filter(job => job.state === 'red').length, jobs.length),
         canceled: share(jobs.length - finished.length, jobs.length),
         cost: share(sum(jobs.map(job => job.seconds)), total),
-        last: share(verdicts.filter(verdict => verdict.last === name).length, verdicts.length),
+        holds: share(verdicts.filter(verdict => verdict.holder === name).length, verdicts.length),
       }
     })
     .sort((a, b) => b.cost - a.cost)
@@ -209,12 +243,12 @@ export const render = (stats, before) => {
     '',
     '## Jobs, most runner time first',
     '',
-    '"Finishes last" is the share of verdicts held up by that job alone: cut it first. Median and p95 leave out canceled jobs.',
+    '"Holds the verdict" is the share of verdicts where this job was the longest on the path to the end: cut it first. Median and p95 leave out canceled jobs.',
     '',
-    '| Job | Runs | Median | p95 | Red | Canceled | Runner time | Finishes last |',
+    '| Job | Runs | Median | p95 | Red | Canceled | Runner time | Holds the verdict |',
     '|---|---|---|---|---|---|---|---|',
     ...stats.jobs.slice(0, 20).map(job => {
-      const shares = [job.red, job.canceled, job.cost, job.last].map(percent)
+      const shares = [job.red, job.canceled, job.cost, job.holds].map(percent)
       const cells = [job.runs, time(job.median), time(job.p95), ...shares]
       return `| ${job.name.replaceAll('|', '\\|')} | ${cells.join(' | ')} |`
     }),
@@ -245,7 +279,7 @@ export const render = (stats, before) => {
 const day = value => value.slice(0, 10)
 
 const insideLastJob = async (forge, verdicts, jobs) => {
-  const [slowest] = [...jobs].sort((a, b) => b.last - a.last)
+  const [slowest] = [...jobs].sort((a, b) => b.holds - a.holds)
   const finished = verdict => verdict.jobs.find(job => job.name === slowest.name && job.state !== 'canceled')
   const recent = [...verdicts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).find(finished)
   if (!recent) return null
@@ -257,15 +291,15 @@ const insideLastJob = async (forge, verdicts, jobs) => {
 const collect = async ({ trunk, workflow: name, limit, since, until }) => {
   const forge = openForge()
   const inWindow = run => (!since || run.createdAt >= since) && (!until || run.createdAt < until)
-  const wide = since || until ? limit * 5 : limit
   const [changeRuns, trunkRuns, merges] = await Promise.all([
-    forge.runs({ name, change: true, limit: wide }),
-    forge.runs({ name, branch: trunk, limit: wide }),
+    forge.runs({ name, change: true, limit: MAX_LISTED }),
+    forge.runs({ name, branch: trunk, limit: Math.max(limit, 100) }),
     forge.merged(trunk, MAX_MERGES),
   ])
   const verdictsOf = async found => {
-    const runs = found.filter(inWindow).slice(0, limit)
-    return toVerdicts(await inParallel(runs, async run => ({ ...run, jobs: await forge.jobs(run) })))
+    const commits = pickCommits(found.filter(inWindow), limit, found.length < MAX_LISTED)
+    const jobs = new Map(await inParallel(commits.flat(), async run => [run.id, await forge.jobs(run)]))
+    return toVerdicts(commits.map(runs => runs.map(run => ({ ...run, jobs: jobs.get(run.id) }))))
   }
   const onChanges = await verdictsOf(changeRuns)
   const verdicts = onChanges.length ? onChanges : await verdictsOf(trunkRuns.filter(run => run.event === 'push'))

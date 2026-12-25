@@ -181,6 +181,16 @@ test('a config that would check less than it says is refused', async () => {
   assert.match(result.output, /"all" must hold the command for the whole repo/)
 })
 
+test('the example config is refused until every placeholder is replaced', async () => {
+  const example = readFileSync(join(SCRIPTS, '..', 'assets', 'lanes.example.json'), 'utf8')
+  const { root } = project({ 'ci/lanes.json': example })
+  const result = await run(root, 'lanes.mjs', ['--list'])
+  assert.equal(result.code, 2)
+  assert.match(result.output, /<source globs> is still a placeholder/)
+  write(root, { 'ci/lanes.json': example.replace(/<[^<>"]+>/g, 'true') })
+  assert.equal((await run(root, 'lanes.mjs', ['--list'])).code, 0)
+})
+
 test('checks that share a lock never overlap', async () => {
   const claim = `
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
@@ -193,6 +203,45 @@ setTimeout(() => rmSync('busy'), 200)
   const result = await run(root, 'lanes.mjs', ['--lane', 'full'])
   assert.equal(result.code, 0, result.output)
   assert.deepEqual(report(root).results.map(({ name }) => name), ['one', 'two', 'three'])
+})
+
+test('a commit with many workflows is one verdict, held by the job that did the work', async () => {
+  const { root } = project({ 'a.txt': '1' })
+  const at = second => new Date(Date.UTC(2026, 0, 5, 10, 0, second)).toISOString()
+  const started = (id, sha, workflow_id, conclusion, second = 0) => ({
+    id, workflow_id, conclusion, head_sha: sha, status: 'completed', created_at: at(second), run_attempt: 1,
+  })
+  const job = (id, name, from, to) => ({
+    id, name, conclusion: 'success', status: 'completed', created_at: at(from), started_at: at(from), completed_at: at(to),
+  })
+  const forge = await fakeGithub({
+    runs: [],
+    pushes: [],
+    pulls: [],
+    requests: [
+      started(5, 'a', 1, 'success', 3000),
+      started(1, 'a', 1, 'success'),
+      started(2, 'a', 2, 'success'),
+      started(3, 'a', 3, 'skipped'),
+      started(4, 'b', 1, 'success'),
+    ],
+    jobsOf: {
+      1: [job(1, 'build', 0, 90), job(2, 'status', 91, 95)],
+      2: [job(3, 'lint', 0, 20)],
+      4: [job(4, 'build', 0, 80), job(5, 'status', 81, 85)],
+      5: [job(6, 'build', 3000, 3090)],
+    },
+  })
+  try {
+    const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--last', '2', '--out', 'saved/a.json'], forge.env)
+    assert.equal(code, 0, output)
+    const { window, summary, lastJob } = JSON.parse(readFileSync(join(root, 'saved', 'a.json'), 'utf8'))
+    assert.deepEqual([window.source, window.verdicts], ['changes', 2])
+    assert.deepEqual([summary.verdictMedian, summary.verdictP95], [85, 95])
+    assert.equal(lastJob.name, 'build')
+  } finally {
+    forge.close()
+  }
 })
 
 test('a project without pull requests is measured on pushes to the trunk', async () => {
@@ -227,9 +276,9 @@ test('a project without pull requests is measured on pushes to the trunk', async
 const fakeGithub = async state => {
   const job = { id: 7, name: 'full', status: 'completed', conclusion: 'failure', html_url: 'job' }
   const routes = [
-    ['GET', /^actions\/runs\?.*event=pull_request/, () => ({ workflow_runs: [] })],
+    ['GET', /^actions\/runs\?.*event=pull_request/, () => ({ workflow_runs: state.requests ?? [] })],
     ['GET', /^actions\/runs\?/, () => ({ workflow_runs: state.pushes })],
-    ['GET', /^actions\/runs\/\d+\/jobs/, () => ({ jobs: state.jobs ?? [job] })],
+    ['GET', /^actions\/runs\/\d+\/jobs/, (_, path) => ({ jobs: state.jobsOf?.[path.split('/')[2]] ?? state.jobs ?? [job] })],
     ['GET', /^actions\/workflows\/full-lane\.yml\/runs/, () => ({ workflow_runs: state.runs })],
     ['GET', /^actions\/jobs\/7\/logs/, () => state.log],
     ['GET', /^compare\//, () => ({ commits: [] })],
@@ -246,7 +295,7 @@ const fakeGithub = async state => {
     for await (const chunk of request) text += chunk
     const path = request.url.replace('/repos/me/app/', '')
     const route = routes.find(([method, rule]) => method === request.method && rule.test(path))
-    const answer = route ? route[2](text && JSON.parse(text)) : { message: `no route ${request.method} ${path}` }
+    const answer = route ? route[2](text && JSON.parse(text), path) : { message: `no route ${request.method} ${path}` }
     response.writeHead(route ? 200 : 404).end(typeof answer === 'string' ? answer : JSON.stringify(answer))
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
