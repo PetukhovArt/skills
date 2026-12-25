@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "petukhovart-skills",
   "displayName": "Artem Petukhov's skills",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Artem Petukhov's agent skills: small, composable, harness-agnostic.",
   "author": {
     "name": "Artem Petukhov",
