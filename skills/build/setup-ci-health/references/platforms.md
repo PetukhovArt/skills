@@ -90,9 +90,9 @@ Template: [lanes.yml](../assets/gitlab/lanes.yml), included from `.gitlab-ci.yml
 
 | Part | Without an adapter |
 |---|---|
-| Measure | from the platform's API or its run list take, for the last 30 changes, the time from push to verdict, the job that ended last and the red share; write them to the file step 7 compares with |
+| Measure | from the platform's API or its run list take, for the last 30 changes, the time from push to verdict, the job that ended last and the red share; write them to the file step 8 compares with |
 | Health comment | attach `reports/lanes.md` to the run, or post it with the platform's own command |
-| Compare in step 7 | take the same numbers the same way again and fill `assets/report.md` by hand; `stats.mjs --against` works only with an adapter |
+| Compare in step 8 | take the same numbers the same way again and fill `assets/report.md` by hand; `stats.mjs --against` works only with an adapter |
 | Sentinel | the platform's failure notification; the red checks are in the log line `LANES_RED [...]`, and `lanes.mjs --lane full --only <names>` repeats them |
 
 `forge.mjs` serves `stats.mjs`, the comment and the sentinel. To add a platform, write one more adapter with the same methods as `github` and `gitlab` in that file and run every method once against a test repository. Add the platform's token variables to `FORGE_TOKENS` and its pipeline files to `ALWAYS_PROTECTED` in `sentinel.mjs` in the same change: without them the agent sees the token and may edit the pipeline.

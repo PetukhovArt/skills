@@ -13,23 +13,37 @@ disable-model-invocation: true
 
 A program gives every verdict. An agent works only where a program said red, and a program checks its work.
 
-Works for a project in any language: a check is a command and the globs that trigger it, and every tool is chosen on the spot from what the project has and its ecosystem offers. The scripts are Node 20+ files; a project that has no Node in its CI gets the lane runner [in its own language](references/porting.md) instead. This machine needs `git`, Node and a signed-in `gh` or `glab` (or `GITHUB_TOKEN` / `GITLAB_TOKEN`). The scripts have no packages to install. On another forge, read [references/platforms.md](references/platforms.md#other-forges) first.
+Works for a project in any language: a check is a command and the globs that trigger it, and every tool is chosen on the spot from what the project has and its ecosystem offers. The scripts are Node 20+ files; a project that has no Node in its CI gets the lane runner [in its own language](references/porting.md) instead. The scripts have no packages to install.
 
-## 1. Measure
+## 1. Check access
 
 From the project root, with `<skill>` as this folder:
+
+```
+node <skill>/scripts/preflight.mjs
+```
+
+It takes seconds, reads only, and prints one row for each thing the skill needs: the git history, the CI config, the forge and the sign-in to it, the trunk, runs, logs, merged changes, and the rights to push and to change CI settings. On a self-hosted forge set `FORGE=github` or `FORGE=gitlab`. Without Node on this machine, check the same rows by hand with `git` and `gh` or `glab`.
+
+- **Missing**: tell the user what is lost and the command from the last column, all rows in one message, and wait. The user signs in: a token never goes through the chat. Run the script again after it.
+- **The user cannot or will not fix it**: go on with less and say what is lost. Without a forge the skill still times the checks here, maps them and builds the lanes; on a forge without an adapter read [references/platforms.md](references/platforms.md#other-forges).
+- **Limited**: go on, and carry the row into the plan: a setting that needs a maintainer becomes a step with that person's name on it.
+
+Done when every row is ok, or the user knows what its absence costs.
+
+## 2. Measure
 
 ```
 node <skill>/scripts/stats.mjs --trunk <branch> --out <file outside the repo>
 ```
 
-On a self-hosted forge set `FORGE=github` or `FORGE=gitlab`. In a project without pull or merge requests the script measures pushes to the trunk: add `--workflow <file or pipeline name>` to leave out release runs. Keep the saved file: it is the "before" of step 7 and cannot be collected later. A project without CI has no "before": time its checks locally.
+Step 1 printed the trunk. In a project without pull or merge requests the script measures pushes to the trunk: add `--workflow <file or pipeline name>` to leave out release runs. Keep the saved file: it is the "before" of step 8 and cannot be collected later. A project without CI has no "before": time its checks locally.
 
 The report splits the job that holds the verdict most often into steps. Sort them into queue, start-up, checkout, install and work. When more than a fifth of the verdicts are red, open three failed logs: a broken pipeline step or a lost runner becomes the first line of the plan, because it hides what the checks say.
 
 Done when the numbers are saved, the slowest job is split, and frequent red has a named cause.
 
-## 2. Map
+## 3. Map
 
 Read the CI config with its includes, the hooks, the task runner, the lock files, the branch rules, the merge method and the release flow. Look for what publishes: a release that starts from a push to the trunk needs its own row, with an answer to whether it can publish while the checks on that commit are red. Then make one row per check: what it catches, where it runs now, how it can follow the diff ([references/checks.md](references/checks.md#how-a-check-follows-the-diff)), its time on the whole repo and its time on a typical diff (the last merged change of median size). Take whole-repo times from CI logs where they exist; run the rest one at a time.
 
@@ -37,7 +51,7 @@ Hold the rows against [what a full set covers](references/checks.md#what-a-full-
 
 Done when every check has all five fields, or the reason a time could not be taken, and every kind has a mark.
 
-## 3. Judge
+## 4. Judge
 
 Decide from the numbers which parts this project needs, before asking anything. The limits below are starting points: move one when the project gives a reason, and say so. "You do not need this" is a good result: say it first and plainly.
 
@@ -49,16 +63,16 @@ Decide from the numbers which parts this project needs, before asking anything. 
 | Sentinel | the trunk is red more than about once a month | the forge's failure notification |
 | Health | people argue about quality in review, or many changes come from agents | nothing |
 | Merge queue | the arithmetic in [references/merge-flow.md](references/merge-flow.md) | nothing |
-| New checks | step 2 found a missing kind or a rule without a check | nothing |
+| New checks | step 3 found a missing kind or a rule without a check | nothing |
 | Release gate | a release can publish while the checks on its commit are red | nothing |
 
 Done when every part has a yes or a no with the number behind it.
 
-## 4. Ask
+## 5. Ask
 
-Open with the finding in one or two sentences: how long a change waits now, what holds it up, and what you would do. Explain "fast lane", "full lane" and "sentinel" in a few words at first use; the reader may know none of them. Before the questions show one table at most, the parts from step 3 with their yes or no; save the measurements and the map to a file outside the repo and give its path.
+Open with the finding in one or two sentences: how long a change waits now, what holds it up, and what you would do. Explain "fast lane", "full lane" and "sentinel" in a few words at first use; the reader may know none of them. Before the questions show one table at most, the parts from step 4 with their yes or no; save the measurements and the map to a file outside the repo and give its path.
 
-Then one round of **at most five questions**, through the harness's question tool when it has one, otherwise as a numbered list the user can answer with "as recommended". Ask only what the numbers and the repo leave open and what would change the plan. Each question names a consequence the user would notice, gives your recommendation from step 3 and the price of the alternative. The first one is always the scope: everything you recommend, a smaller part, or stop here.
+Then one round of **at most five questions**, through the harness's question tool when it has one, otherwise as a numbered list the user can answer with "as recommended". Ask only what the numbers and the repo leave open and what would change the plan. Each question names a consequence the user would notice, gives your recommendation from step 4 and the price of the alternative. The first one is always the scope: everything you recommend, a smaller part, or stop here.
 
 An opening and a first question of the right size:
 
@@ -79,33 +93,33 @@ List everything else under "I will do this unless you object", one line each: th
 Done when the user has answered. Then one of three paths:
 
 - **Stop**: give the path of the saved numbers and end.
-- **No lane**: only new checks, a release gate or a skip for documents. Copy nothing from `scripts/`. Plan a table of edits to the existing pipeline (file, edit, what it catches, how it will be seen red), and after a go make one change per edit: a check is a step of the pipeline that exists, a [release gate](references/platforms.md#a-release-waits-for-the-checks) is a dependency of the publishing job, and the skip for documents sits inside the job, so a required check still reports. See each new check red once on a planted violation, then green. Done when every edit has both, and skip steps 5 to 7.
-- **Lanes**: steps 5 to 7.
+- **No lane**: only new checks, a release gate or a skip for documents. Copy nothing from `scripts/`. Plan a table of edits to the existing pipeline (file, edit, what it catches, how it will be seen red), and after a go make one change per edit: a check is a step of the pipeline that exists, a [release gate](references/platforms.md#a-release-waits-for-the-checks) is a dependency of the publishing job, and the skip for documents sits inside the job, so a required check still reports. See each new check red once on a planted violation, then green. Done when every edit has both, and skip steps 6 to 8.
+- **Lanes**: steps 6 to 8.
 
-## 5. Plan
+## 6. Plan
 
 Write the draft `lanes.json` outside the repo and run it with `lanes.mjs --config <draft> --base <commit>` on a typical diff, checked out with its parent as the base: checks that run together slow each other, so a sum of single times is too low.
 
-Show a table with one row per check: lane, command on a diff, command on the whole repo, what triggers it, measured time. Below it: the expected verdict (start-up and install from step 1 plus the draft's run), what moves out of the fast lane and which full-lane run still covers it, the health metrics if health is in, the order of changes from step 6, and what [references/merge-flow.md](references/merge-flow.md) suggests about the queue and the files where changes collide, as advice outside the build. Say that the health report ends with a link to this skill and that `"credit": false` removes it.
+Show a table with one row per check: lane, command on a diff, command on the whole repo, what triggers it, measured time. Below it: the expected verdict (start-up and install from step 2 plus the draft's run), what moves out of the fast lane and which full-lane run still covers it, the health metrics if health is in, the order of changes from step 7, and what [references/merge-flow.md](references/merge-flow.md) suggests about the queue and the files where changes collide, as advice outside the build. Say that the health report ends with a link to this skill and that `"credit": false` removes it.
 
-Save the plan next to the measurements. Steps 6 and 7 take days or weeks: a later session reads that file and goes on from the first slice that is not merged, so tick each slice there.
+Save the plan next to the measurements. Steps 7 and 8 take days or weeks: a later session reads that file and goes on from the first slice that is not merged, so tick each slice there.
 
 Done when the user says go.
 
-## 6. Build
+## 7. Build
 
 Only the parts the user chose. One change per slice, each by the project's own commit and review rules. Read [references/platforms.md](references/platforms.md) before writing pipeline files, for the runner's own shell and OS.
 
-1. **Fast lane.** Copy `lanes.mjs` and `forge.mjs` from `scripts/` into the project (with the sentinel also `sentinel.mjs` and `fixer-brief.md`): `ci/`, or `lanes/` when the project already has a `ci/`; then change the path in the templates and in `runAll`. When the user chose another language, write the runner by [references/porting.md](references/porting.md) and go on only after `conformance.mjs` passes. Write `ci/lanes.json` from [assets/lanes.example.json](assets/lanes.example.json), ignore `reports/` in git, add the pipeline from [assets/github/](assets/github) or [assets/gitlab/](assets/gitlab). `node ci/lanes.mjs --list` prints what a diff would run. Keep the old jobs required and run both until they agree on ten changes, enough to meet each kind of diff once (with few changes: on the planted breaks of step 7); then make the lane required and delete the old jobs. A project whose build tool already finds what a change affects keeps it as the engine: one check calls that command.
+1. **Fast lane.** Copy `lanes.mjs` and `forge.mjs` from `scripts/` into the project (with the sentinel also `sentinel.mjs` and `fixer-brief.md`): `ci/`, or `lanes/` when the project already has a `ci/`; then change the path in the templates and in `runAll`. When the user chose another language, write the runner by [references/porting.md](references/porting.md) and go on only after `conformance.mjs` passes. Write `ci/lanes.json` from [assets/lanes.example.json](assets/lanes.example.json), ignore `reports/` in git, add the pipeline from [assets/github/](assets/github) or [assets/gitlab/](assets/gitlab). `node ci/lanes.mjs --list` prints what a diff would run. Keep the old jobs required and run both until they agree on ten changes, enough to meet each kind of diff once (with few changes: on the planted breaks of step 8); then make the lane required and delete the old jobs. A project whose build tool already finds what a change affects keeps it as the engine: one check calls that command.
 2. **Full lane** on its schedule, skipping a commit that is already green. When a push to the trunk publishes a release, the release [waits for this lane](references/platforms.md#a-release-waits-for-the-checks) from the same change on: otherwise what left the fast lane ships untested.
 3. **Protection.** Code owners for the pipeline files, `ci/` and every linter and test config, so a red check is fixed in the code.
 4. **Sentinel** in `notify`, then in the mode the user chose.
-5. **New checks** from step 2, one rule per change. A rule with old violations starts on the diff or on a baseline that only shrinks.
+5. **New checks** from step 3, one rule per change. A rule with old violations starts on the diff or on a baseline that only shrinks.
 6. **Speed**, while the verdict is over budget: [references/speed.md](references/speed.md), top to bottom.
 
 Done when each slice is merged, or the user stopped at a slice.
 
-## 7. Prove
+## 8. Prove
 
 Green shows nothing until red was seen. On a scratch branch:
 

@@ -38,7 +38,7 @@ export const parseRemote = url => {
   return { host, path: trim(pathname), server: `${protocol}//${host}` }
 }
 
-const originOf = cwd => {
+export const originOf = cwd => {
   try {
     const url = execFileSync('git', ['remote', 'get-url', remoteOf(cwd)], { cwd, encoding: 'utf8', stdio: 'pipe' })
     return parseRemote(url.trim())
@@ -111,6 +111,10 @@ const pushHeader = (server, user, token) => ({
   GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`${user}:${token}`).toString('base64')}`,
 })
 
+const GITHUB_ROLES = ['admin', 'maintain', 'push', 'triage', 'pull']
+const GITLAB_DEVELOPER = 30
+const GITLAB_MAINTAINER = 40
+
 const GITHUB_STATE = {
   success: 'green',
   failure: 'red',
@@ -135,6 +139,17 @@ const github = (env, origin) => {
     kind: 'github',
     repo,
     pushEnv: () => (token ? pushHeader(server, 'x-access-token', token) : {}),
+    access: async () => {
+      const found = JSON.parse(await raw('GET', `repos/${repo}`))
+      const rights = found.permissions ?? {}
+      return {
+        trunk: found.default_branch,
+        issues: found.has_issues,
+        role: GITHUB_ROLES.find(role => rights[role]) ?? 'unknown',
+        canPush: Boolean(rights.push),
+        canAdmin: Boolean(rights.admin),
+      }
+    },
     runs: async ({ name, branch, change, limit = 30 }) => {
       const query = new URLSearchParams({ ...(branch && { branch }), ...(change && { event: 'pull_request' }) })
       const route = `actions/${name ? `workflows/${encodeURIComponent(name)}/` : ''}runs?${query}`
@@ -246,6 +261,18 @@ const gitlab = (env, origin) => {
     kind: 'gitlab',
     repo: env.CI_PROJECT_PATH ?? origin.path,
     pushEnv: () => (token ? pushHeader(server, 'oauth2', token) : {}),
+    access: async () => {
+      const found = JSON.parse(await raw('GET', `projects/${project}`))
+      const { project_access: own, group_access: inherited } = found.permissions ?? {}
+      const level = Math.max(own?.access_level ?? 0, inherited?.access_level ?? 0)
+      return {
+        trunk: found.default_branch,
+        issues: found.issues_access_level !== 'disabled',
+        role: `access level ${level}`,
+        canPush: level >= GITLAB_DEVELOPER,
+        canAdmin: level >= GITLAB_MAINTAINER,
+      }
+    },
     runs: async ({ name, branch, change, limit = 30 }) => {
       const query = new URLSearchParams({
         ...(branch && { ref: branch }),

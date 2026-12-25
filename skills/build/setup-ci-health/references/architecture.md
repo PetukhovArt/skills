@@ -58,7 +58,7 @@ It judges each file alone, so it follows the diff with `{files}` and `perFile: t
 
 ## When stratum does not support the language
 
-Take the candidate from the table now; the plan never waits for a tool to grow. Then offer once, in the last message of step 6, to ask for the language in stratum:
+Take the candidate from the table now; the plan never waits for a tool to grow. Then offer once, in the last message of step 7, to ask for the language in stratum:
 
 1. Look for it first: `gh issue list -R PetukhovArt/stratum --state all --search "<language>"`. When an issue exists, offer to add a comment there.
 2. Otherwise draft one: the language and its build system, how an import finds its file, which rules the chosen tool cannot express. Nothing from the project itself: no name, path or code.

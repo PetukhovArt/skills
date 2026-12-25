@@ -367,6 +367,7 @@ test('a project without pull requests is measured on pushes to the trunk', async
 const fakeGithub = async state => {
   const job = { id: 7, name: 'full', status: 'completed', conclusion: 'failure', html_url: 'job' }
   const routes = [
+    ['GET', /^\/repos\/me\/app$/, () => state.repo],
     ['GET', /^actions\/runs\?.*event=pull_request/, () => ({ workflow_runs: state.requests ?? [] })],
     ['GET', /^actions\/runs\?/, () => ({ workflow_runs: state.pushes })],
     ['GET', /^actions\/runs\/\d+\/jobs/, (_, path) => ({ jobs: state.jobsOf?.[path.split('/')[2]] ?? state.jobs ?? [job] })],
@@ -407,6 +408,41 @@ const fakeGithub = async state => {
     close: () => server.close(),
   }
 }
+
+test('preflight tells what is reachable, what is lost without the rest and how to get it', async t => {
+  const { root } = project({ '.github/workflows/ci.yml': 'on: push' })
+  git(root, 'remote', 'set-url', 'origin', 'https://github.com/me/app.git')
+  const finished = { id: 1, head_sha: 'a', status: 'completed', conclusion: 'success', created_at: '2026-01-05T06:00:00Z' }
+  const job = { id: 7, name: 'ci', status: 'completed', conclusion: 'success' }
+  const repo = { default_branch: 'trunk', has_issues: true, permissions: { push: true, pull: true } }
+  const state = { repo, pushes: [finished], jobs: [job], log: 'text', pulls: [] }
+  const forge = await fakeGithub(state)
+  const check = env => run(root, 'preflight.mjs', [], { ...forge.env, ...env })
+  try {
+    await t.test('a reachable project', async () => {
+      const { code, output } = await check()
+      assert.equal(code, 0, output)
+      assert.match(output, /measured: --trunk trunk/)
+      assert.match(output, /Change CI settings \| limited \| push/)
+      assert.match(output, /Merged changes \| limited/)
+    })
+    await t.test('a project the account does not see', async () => {
+      state.repo = undefined
+      const { code, output } = await check()
+      state.repo = repo
+      assert.equal(code, 1)
+      assert.match(output, /Forge \| missing .*gh auth login --hostname github\.com/)
+      assert.doesNotMatch(output, /secret-token/)
+    })
+    await t.test('a forge without an adapter', async () => {
+      const { code, output } = await check({ FORGE: 'gitea' })
+      assert.equal(code, 1)
+      assert.match(output, /Forge \| missing .*no adapter/)
+    })
+  } finally {
+    forge.close()
+  }
+})
 
 const sumWith = operator => `export const sum = (a, b) => a ${operator} b\n`
 const SUM_TEST = "import { sum } from '../src/sum.mjs'\nif (sum(1, 2) !== 3) { console.error('sum is wrong'); process.exit(1) }\n"
