@@ -157,11 +157,11 @@ test('a red check fails the lane, a report check only costs health', async () =>
       checks: [
         { name: 'warnings', run: 'node tools/noisy.mjs', report: true, metric: { count: '^warning', good: 0, bad: 4 } },
         { name: 'gone', run: 'node tools/broken.mjs', report: true, metric: { count: '^warning', good: 0, bad: 4 } },
-        { name: 'gate', run: 'node tools/broken.mjs', lanes: ['fast'] },
+        { name: 'gate', run: 'node tools/broken.mjs' },
       ],
     },
   })
-  const full = await run(root, 'lanes.mjs', ['--lane', 'full'])
+  const full = await run(root, 'lanes.mjs', ['--lane', 'full', '--only', 'warnings,gone'])
   assert.equal(full.code, 0, full.output)
   assert.equal(report(root).health, 2.5)
   assert.equal(byName(root).gone.metric.value, null)
@@ -179,6 +179,14 @@ test('a config that would check less than it says is refused', async () => {
   assert.equal(result.code, 2)
   assert.match(result.output, /unknown key "whn"/)
   assert.match(result.output, /"all" must hold the command for the whole repo/)
+})
+
+test('the bundled runner passes the conformance suite that a port has to pass', async () => {
+  const { root } = project({ 'a.txt': '1' })
+  const { code, output } = await run(root, 'conformance.mjs', ['--runner', 'node ci/lanes.mjs'])
+  assert.equal(code, 0, output)
+  const blind = await run(root, 'conformance.mjs', ['--runner', 'node -e 0', '--only', 'red check'])
+  assert.equal(blind.code, 1, blind.output)
 })
 
 test('the example config is refused until every placeholder is replaced', async () => {
@@ -281,6 +289,50 @@ test('a commit with many workflows is one verdict, held by the job that did the 
   }
 })
 
+test('runs that skipped a green commit do not keep it green', async () => {
+  const { root } = project({ 'ci/lanes.json': { trunk: 'main', fullLane: 'full-lane.yml', checks: [{ name: 'a', run: 'x' }] } })
+  const finished = (id, hoursAgo, conclusion = 'success') => ({
+    id, conclusion, head_sha: 'abc', status: 'completed', html_url: `run ${id}`, run_attempt: 1,
+    created_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+  })
+  const state = { artifactsOf: { 1: 1 } }
+  const forge = await fakeGithub(state)
+  const isGreen = async runs => {
+    state.runs = runs
+    return (await run(root, 'forge.mjs', ['green', 'abc'], forge.env)).code === 0
+  }
+  try {
+    assert.equal(await isGreen([finished(3, 1), finished(2, 2), finished(1, 5)]), true)
+    assert.equal(await isGreen([finished(3, 1), finished(2, 2), finished(1, 25)]), false)
+    assert.equal(await isGreen([finished(3, 1), finished(2, 2, 'failure'), finished(1, 5)]), false)
+  } finally {
+    forge.close()
+  }
+})
+
+test('the comment is updated, or written anew when the old one belongs to another bot', async () => {
+  const { root } = project({ 'a.txt': '1' })
+  write(root, {
+    'reports/lanes.md': '<!-- setup-ci-health -->\nnew report\n',
+    'reports/other.md': 'text of a stranger\n',
+    'reports/event.json': { pull_request: { number: 1 } },
+  })
+  const state = { comments: ['<!-- setup-ci-health -->\nold report'], edited: [] }
+  const forge = await fakeGithub(state)
+  const env = { ...forge.env, GITHUB_EVENT_PATH: 'reports/event.json' }
+  try {
+    await run(root, 'forge.mjs', ['comment', 'reports/other.md'], env)
+    assert.deepEqual([state.comments.length, state.edited.length], [1, 0])
+    await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
+    assert.deepEqual([state.comments.length, state.edited.length], [1, 1])
+    state.foreign = true
+    await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
+    assert.match(state.comments[1], /new report/)
+  } finally {
+    forge.close()
+  }
+})
+
 test('a project without pull requests is measured on pushes to the trunk', async () => {
   const { root } = project({ 'a.txt': '1' })
   const at = second => new Date(Date.UTC(2026, 0, 5, 10, 0, second)).toISOString()
@@ -320,13 +372,15 @@ const fakeGithub = async state => {
     ['GET', /^actions\/jobs\/7\/logs/, () => state.log],
     ['GET', /^compare\//, () => ({ commits: [] })],
     ['GET', /^issues\?/, () => state.issues.filter(issue => issue.state === 'open')],
-    ['GET', /^issues\/1\/comments/, () => state.comments.map(body => ({ body }))],
+    ['GET', /^issues\/1\/comments/, () => state.comments.map((body, id) => ({ id, body }))],
     ['GET', /^pulls\?/, (_, path) =>
       state.pulls
         .filter(pull => pull.base === new URLSearchParams(path.split('?')[1]).get('base'))
         .map(pull => ({ head: { ref: pull.head }, html_url: 'pull' }))],
     ['POST', /^issues$/, body => state.issues.push({ number: 1, state: 'open', html_url: 'issue', ...body }) && state.issues[0]],
     ['POST', /^issues\/1\/comments/, body => state.comments.push(body.body) && {}],
+    ['PATCH', /^issues\/comments\/\d+$/, body => (state.foreign ? undefined : state.edited.push(body.body) && {})],
+    ['GET', /^actions\/runs\/\d+\/artifacts/, (_, path) => ({ total_count: state.artifactsOf?.[path.split('/')[2]] ?? 0 })],
     ['PATCH', /^issues\/1$/, body => Object.assign(state.issues[0], body)],
     ['POST', /^pulls$/, body => state.pulls.push(body) && { html_url: 'pull' }],
   ]
@@ -336,6 +390,7 @@ const fakeGithub = async state => {
     const path = request.url.replace('/repos/me/app/', '')
     const route = routes.find(([method, rule]) => method === request.method && rule.test(path))
     const answer = route ? route[2](text && JSON.parse(text), path) : { message: `no route ${request.method} ${path}` }
+    if (answer === undefined) return response.writeHead(403).end('{}')
     response.writeHead(route ? 200 : 404).end(typeof answer === 'string' ? answer : JSON.stringify(answer))
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -414,6 +469,35 @@ test('the sentinel reproduces, fixes, verifies and opens a change', async () => 
     state.runs = [finished(3, 'success'), ...state.runs]
     await run(root, 'sentinel.mjs', [], forge.env)
     assert.equal(state.issues[0].state, 'closed')
+  } finally {
+    forge.close()
+  }
+})
+
+test('no command of the sentinel sees a token, and a ported runner is used when one is named', async () => {
+  const spy = `
+import { appendFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+const leaks = Object.entries(process.env).filter(([, value]) => value.includes('secret-token')).map(([key]) => key)
+appendFileSync(process.env.SPY_LOG, JSON.stringify({ step: process.argv[2], leaks }) + '\\n')
+if (process.argv[2] === 'runner')
+  process.exit(spawnSync(process.execPath, ['ci/lanes.mjs', ...process.argv.slice(3)], { stdio: 'inherit' }).status)
+`
+  const { root, home, state } = redProject('good', {
+    settings: { setup: 'node tools/spy.mjs setup', runner: 'node tools/spy.mjs runner', agent: 'node tools/spy.mjs agent && node agent.mjs' },
+  })
+  write(root, { 'tools/spy.mjs': spy })
+  state.runs[0].head_sha = commit(root, 'spy')
+  git(root, 'push', '--quiet', 'origin', 'main')
+  const forge = await fakeGithub(state)
+  const log = join(home, 'spy.log')
+  try {
+    const env = { ...forge.env, SPY_LOG: log, CI_REPOSITORY_URL: 'https://ci:secret-token@localhost/app.git' }
+    const { output } = await run(root, 'sentinel.mjs', [], env)
+    assert.equal(state.pulls.length, 1, output + state.comments.join('\n'))
+    const seen = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    assert.deepEqual([...new Set(seen.map(({ step }) => step))], ['setup', 'runner', 'agent'])
+    assert.deepEqual(seen.flatMap(({ leaks }) => leaks), [])
   } finally {
     forge.close()
   }

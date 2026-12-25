@@ -4,10 +4,13 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+export const MARKER = '<!-- setup-ci-health -->'
+
 const PAGE = 100
 const MAX_SUSPECTS = 15
 const MAX_PIPELINES = 2000
 const GREEN_LASTS_HOURS = 20
+const MAX_COMMENT = 60_000
 
 export const isEntry = url => {
   try {
@@ -87,6 +90,18 @@ const pages = async (send, route, limit, { pick = page => page, keep = () => tru
 }
 
 const seconds = (from, to) => (from && to ? Math.max(0, (Date.parse(to) - Date.parse(from)) / 1000) : null)
+
+const upsert = async (notes, body, { update, create }) => {
+  for (const note of notes.filter(item => item.body?.startsWith(MARKER)).reverse())
+    try {
+      await update(note.id)
+      return 'comment updated'
+    } catch (error) {
+      if (!/HTTP 40[134]/.test(error.message)) throw error
+    }
+  await create()
+  return 'comment created'
+}
 
 const uniqueByRef = items => [...new Map(items.map(item => [item.ref, item])).values()]
 
@@ -190,15 +205,16 @@ const github = (env, origin) => {
       const pull = await json('POST', 'pulls', { head: branch, base, title, body })
       return { url: pull.html_url }
     },
-    upsertComment: async (marker, body) => {
+    leftReport: async run => JSON.parse(await send('GET', `actions/runs/${run.id}/artifacts?per_page=1`)).total_count > 0,
+    upsertComment: async body => {
       const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {}
       const number = event.pull_request?.number
       if (!number) return 'not a pull request run, nothing to comment on'
       const notes = await pages(send, `issues/${number}/comments`, 500)
-      const own = notes.find(note => note.body?.startsWith(marker))
-      if (own) await send('PATCH', `issues/comments/${own.id}`, { body })
-      else await send('POST', `issues/${number}/comments`, { body })
-      return own ? 'comment updated' : 'comment created'
+      return upsert(notes, body, {
+        update: id => send('PATCH', `issues/comments/${id}`, { body }),
+        create: () => send('POST', `issues/${number}/comments`, { body }),
+      })
     },
   }
 }
@@ -312,14 +328,18 @@ const gitlab = (env, origin) => {
       })
       return { url: change.web_url }
     },
-    upsertComment: async (marker, body) => {
+    leftReport: async run => {
+      const jobs = await pages(send, `pipelines/${run.id}/jobs?scope[]=success`, 1000)
+      return jobs.some(job => job.artifacts?.some(file => file.file_type === 'archive'))
+    },
+    upsertComment: async body => {
       const number = env.CI_MERGE_REQUEST_IID
       if (!number) return 'not a merge request pipeline, nothing to comment on'
       const notes = await pages(send, `merge_requests/${number}/notes`, 500)
-      const own = notes.find(note => note.body?.startsWith(marker))
-      if (own) await send('PUT', `merge_requests/${number}/notes/${own.id}`, { body })
-      else await send('POST', `merge_requests/${number}/notes`, { body })
-      return own ? 'comment updated' : 'comment created'
+      return upsert(notes, body, {
+        update: id => send('PUT', `merge_requests/${number}/notes/${id}`, { body }),
+        create: () => send('POST', `merge_requests/${number}/notes`, { body }),
+      })
     },
   }
 }
@@ -334,15 +354,30 @@ export const openForge = (env = process.env, cwd = process.cwd()) => {
 
 const comment = async file => {
   const body = readFileSync(file, 'utf8')
-  console.log(await openForge().upsertComment(body.split('\n')[0], body))
+  if (!body.startsWith(MARKER)) throw new Error(`${file} is not a lane report`)
+  console.log(await openForge().upsertComment(body.slice(0, MAX_COMMENT)))
+}
+
+const firstWorked = async (forge, runs) => {
+  for (const run of runs) {
+    if (run.state === 'red') return null
+    if (await forge.leftReport(run)) return run
+  }
+  return null
 }
 
 export const recentGreen = async (sha, name, now = Date.now()) => {
-  const runs = await openForge().runs({ name, limit: 50 })
-  const last = runs.find(run => run.sha === sha && ['green', 'red'].includes(run.state))
-  const fresh = last?.state === 'green' && now - Date.parse(last.createdAt) < GREEN_LASTS_HOURS * 3_600_000
-  console.log(`${sha.slice(0, 8)} ${fresh ? `is already green: ${last.url}` : 'has no recent green full lane'}`)
-  return fresh
+  const forge = openForge()
+  const runs = await forge.runs({ name, limit: 50 })
+  const recent = runs.filter(
+    run =>
+      run.sha === sha &&
+      ['green', 'red'].includes(run.state) &&
+      now - Date.parse(run.createdAt) < GREEN_LASTS_HOURS * 3_600_000,
+  )
+  const worked = await firstWorked(forge, recent)
+  console.log(`${sha.slice(0, 8)} ${worked ? `is already green: ${worked.url}` : 'has no recent green full lane'}`)
+  return Boolean(worked)
 }
 
 const green = async sha => {
@@ -363,7 +398,7 @@ if (isEntry(import.meta.url)) {
     const help = command === '--help'
     const usage = [
       'forge.mjs comment <file.md>   create or update the comment of this pull or merge request',
-      `forge.mjs green <sha>         exit 0 when the last full lane on this commit is green and under ${GREEN_LASTS_HOURS} hours old`,
+      `forge.mjs green <sha>         exit 0 when the last full lane that ran its checks on this commit is green and under ${GREEN_LASTS_HOURS} hours old`,
     ]
     console[help ? 'log' : 'error'](usage.join('\n'))
     process.exitCode = help ? 0 : 2

@@ -70,7 +70,8 @@ A list to hold the project against, not a list to install.
 | `run` | the command, with `{files}` (changed files) or `{base}` (base commit) when it can follow the diff |
 | `all` | the command for the whole repo; required when `run` uses a placeholder |
 | `when` | globs that trigger it: `billing/**`, `!**/*.md`. Without it any change does; only exclusions mean everything else |
-| `lanes` | `["fast"]`, `["full"]`; both by default |
+| `lanes` | `["full"]` for what a change need not wait for; both by default. `["fast"]` only with `report` or `diffOnly`: the full lane holds everything that blocks |
+| `diffOnly` | it judges only what a change adds, so it has no `all`: needs `{base}` in `run` and `"lanes": ["fast"]`. Without a base it is red instead of green |
 | `perFile` | deleted files are ignored; also right for a tool that looks for additions, such as new clones. Without it a deleted file runs `all` |
 | `report` | never blocks |
 | `metric` | feeds the health score ([health.md](health.md)) |
@@ -81,7 +82,7 @@ Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name o
 
 `runAll` holds lock files, tool and build configs, the pipeline files and `ci/**`.
 
-A check that judges only new lines (comments, added suppressions) has no whole-repo form. Give `all` the same command against the previous commit, `HEAD~1` (not `HEAD^`: the Windows shell drops the `^`), and keep the check in the fast lane.
+A check that judges only new lines (comments, added suppressions) has no whole-repo form: give it `diffOnly`. Do not stand in `HEAD~1` for a missing base: in a push of two commits the first one is never seen.
 
 Commands run through the system shell from the project root, so write them to work on every OS the team uses.
 

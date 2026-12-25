@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { isEntry, recentGreen, remoteOf } from './forge.mjs'
+import { isEntry, MARKER, recentGreen, remoteOf } from './forge.mjs'
 
 const HELP = `Runs the checks of lanes.json that a change can break, or all of them.
 
@@ -23,7 +23,6 @@ node lanes.mjs [options]
 
 Exit code: 0 green, 1 red, 2 a broken config or option.`
 
-export const MARKER = '<!-- setup-ci-health -->'
 export const RED_LINE = 'LANES_RED'
 export const LOW_HEALTH = 'LANES_LOW_HEALTH'
 
@@ -31,7 +30,7 @@ const HOME = 'https://github.com/PetukhovArt/skills'
 const LANES = ['fast', 'full']
 const MAX_COMMAND = process.platform === 'win32' ? 7000 : 100_000
 const CONFIG_KEYS = ['trunk', 'fullLane', 'budget', 'jobs', 'runAll', 'checks', 'health', 'credit', 'sentinel']
-const CHECK_KEYS = ['name', 'run', 'all', 'when', 'lanes', 'perFile', 'report', 'metric', 'timeout', 'lock']
+const CHECK_KEYS = ['name', 'run', 'all', 'when', 'lanes', 'perFile', 'diffOnly', 'report', 'metric', 'timeout', 'lock']
 const METRIC_KEYS = ['count', 'number', 'good', 'bad', 'weight']
 
 class ConfigError extends Error {}
@@ -109,15 +108,25 @@ const stringsIn = value =>
 const unfilledIn = config =>
   new Set(stringsIn(config).flatMap(text => text.match(/<<[^<>]+>>/g) ?? []))
 
+const diffOnlyProblems = check => [
+  ...(check.run?.includes('{base}') ? [] : ['"diffOnly" needs {base} in "run"']),
+  ...(check.run?.includes('{files}') ? ['"diffOnly" cannot use {files}'] : []),
+  ...(check.all ? ['"diffOnly" has no "all"'] : []),
+  ...(check.lanes?.join() === 'fast' ? [] : ['"diffOnly" needs "lanes": ["fast"]']),
+]
+
 const checkProblems = check => {
   const problems = unknownKeys(check, CHECK_KEYS).map(key => `unknown key "${key}"`)
   if (!/^[\w:.-]+$/.test(check.name ?? '')) problems.push('a name is letters, digits, "-", "_", ":" or "."')
   if (!check.run) problems.push('"run" is missing')
-  if (/\{(files|base)\}/.test(check.run ?? '') && !check.all)
+  if (check.diffOnly) problems.push(...diffOnlyProblems(check))
+  else if (/\{(files|base)\}/.test(check.run ?? '') && !check.all)
     problems.push('"run" depends on the diff, so "all" must hold the command for the whole repo')
   if (/\{(files|base)\}/.test(check.all ?? '')) problems.push('"all" cannot use {files} or {base}')
   for (const lane of check.lanes ?? [])
     if (!LANES.includes(lane)) problems.push(`unknown lane "${lane}", expected ${LANES.join(' or ')}`)
+  if (check.lanes && !check.lanes.includes('full') && !check.report && !check.diffOnly)
+    problems.push('it can block a change but never runs in the full lane: add "full" to "lanes"')
   return [...problems, ...(check.metric ? metricProblems(check.metric) : [])]
 }
 
@@ -143,7 +152,9 @@ const commandFor = (check, files, base) =>
   check.run.replaceAll('{base}', base ?? '').replaceAll('{files}', files.map(file => `"${file}"`).join(' '))
 
 export const planCheck = (check, { change, runAll = [] }) => {
-  const whole = why => ({ mode: 'all', why, command: check.all ?? check.run })
+  if (check.diffOnly && !change.base)
+    return { mode: 'blocked', why: `${change.whole}, and this check judges only a diff: fetch more history` }
+  const whole = why => ({ mode: check.diffOnly ? 'diff' : 'all', why, command: check.all ?? commandFor(check, [], change.base) })
   if (change.whole) return whole(change.whole)
   const trigger = [...change.files, ...change.deleted].find(matcher(runAll))
   if (trigger) return whole(`${trigger} changed`)
@@ -296,6 +307,8 @@ export const scoreHealth = results => {
 const runCheck = async (check, plan) => {
   const blocking = !check.report
   if (plan.mode === 'skip') return { name: check.name, state: 'skip', blocking, why: plan.why, seconds: 0 }
+  if (plan.mode === 'blocked')
+    return { name: check.name, state: 'red', blocking, why: plan.why, mode: plan.mode, command: check.run, seconds: 0, output: plan.why }
   const started = Date.now()
   const { code, output } = await execute(plan.command, check.timeout ?? 1800)
   const metric = check.metric && { ...check.metric, value: measure(check.metric, { code, output }) }

@@ -26,12 +26,14 @@ const BRANCH_PREFIX = 'sentinel/'
 const LOG_TAIL = 60
 const MAX_PATCH = 20_000
 const FORGE_TOKENS = ['GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN', 'CI_JOB_TOKEN']
+const RUNNER_TOKENS = ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN']
 const ALWAYS_PROTECTED = ['.github/**', '.gitlab-ci.yml', '.gitlab/**', '**/CODEOWNERS']
 const DEFAULTS = {
   mode: 'notify',
   branches: null,
   label: 'ci-sentinel',
   setup: '',
+  runner: '',
   agent: '',
   brief: '',
   timeoutMinutes: 45,
@@ -176,7 +178,12 @@ const reportBody = ({ latest, branch, found, settings }) => {
   ].join('\n')
 }
 
-const agentEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !FORGE_TOKENS.includes(key)))
+const cleanEnv = () => {
+  const names = [...FORGE_TOKENS, ...RUNNER_TOKENS]
+  const secrets = names.map(name => process.env[name]).filter(Boolean)
+  const carriesSecret = ([key, value]) => names.includes(key) || secrets.some(secret => value.includes(secret))
+  return Object.fromEntries(Object.entries(process.env).filter(entry => !carriesSecret(entry)))
+}
 
 const identity = cwd => {
   try {
@@ -242,13 +249,13 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
   const fixBranch = `${BRANCH_PREFIX}${short(latest.sha)}`
   const workspace = openWorkspace(root, fixBranch, latest.sha)
   const { home, dir } = workspace
-  const [runner, config] = [join(HERE, 'lanes.mjs'), configFile].map(path => insideRepo(root, path) ?? slashes(path))
-  const lanes = `node "${runner}" --config "${config}" --reports "${slashes(join(home, 'reports'))}"`
+  const [scripts, config] = [HERE, configFile].map(path => insideRepo(root, path) ?? slashes(path))
+  const lanes = `${settings.runner || `node "${scripts}/lanes.mjs"`} --config "${config}" --reports "${slashes(join(home, 'reports'))}"`
   const redLane = `${lanes} --lane full --only ${found.checks.join(',')}`
-  const run = (command, env = agentEnv()) => shell(command, { cwd: dir, env, minutes: settings.timeoutMinutes })
+  const run = command => shell(command, { cwd: dir, env: cleanEnv(), minutes: settings.timeoutMinutes })
   try {
     if (settings.setup) {
-      const setup = await run(settings.setup, process.env)
+      const setup = await run(settings.setup)
       if (!setup.ok) return stop('The setup command failed, so nothing was tried.', details('Setup output', tail(setup.output)))
     }
 
@@ -278,7 +285,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     const files = stageFix(dir, latest.sha, untrackedBefore)
     if (!files.length) return stop('The agent changed nothing.', details('Agent output', tail(agent.output)))
     const patch = (base = latest.sha) => details('The rejected patch', git(['diff', '--cached', base], dir).slice(0, MAX_PATCH))
-    const guarded = matcher([...ALWAYS_PROTECTED, `${dirname(runner)}/**`, config, ...settings.protected])
+    const guarded = matcher([...ALWAYS_PROTECTED, `${scripts}/**`, `${dirname(config)}/**`, config, ...settings.protected])
     const touched = files.filter(guarded)
     if (touched.length) return stop(`The fix edits files that decide what is checked: ${touched.join(', ')}. A person has to decide.`, patch())
     if (files.length > settings.maxFiles) return stop(`The fix touches ${files.length} files, more than ${settings.maxFiles}.`, patch())

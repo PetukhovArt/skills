@@ -13,7 +13,7 @@ disable-model-invocation: true
 
 A program gives every verdict. An agent works only where a program said red, and a program checks its work.
 
-Works for a project in any language: a check is a command and the globs that trigger it, and every tool is chosen on the spot from what the project has and its ecosystem offers. Needs `git` and, only to run these scripts, Node 20+ where checks run ([a project without Node](references/platforms.md#a-project-without-node)); also a signed-in `gh` or `glab` (or `GITHUB_TOKEN` / `GITLAB_TOKEN`). The scripts have no packages to install. On another forge, read [references/platforms.md](references/platforms.md#other-forges) first.
+Works for a project in any language: a check is a command and the globs that trigger it, and every tool is chosen on the spot from what the project has and its ecosystem offers. The scripts are Node 20+ files; a project that has no Node in its CI gets the lane runner [in its own language](references/porting.md) instead. This machine needs `git`, Node and a signed-in `gh` or `glab` (or `GITHUB_TOKEN` / `GITLAB_TOKEN`). The scripts have no packages to install. On another forge, read [references/platforms.md](references/platforms.md#other-forges) first.
 
 ## 1. Measure
 
@@ -71,6 +71,7 @@ Usual candidates, when their part is in:
 - What may leave the wait for a change: builds, other operating systems, benchmarks, end-to-end tests. The price is that a break is found after the merge.
 - A release that starts from the trunk: hold publishing until the full lane is green on that commit (recommended), or publish at once.
 - The sentinel: only report, or also open fixes; where it runs and which agent command it uses ([references/sentinel.md](references/sentinel.md)). Start with `notify`; `push` comes after ten fixes merged unedited.
+- The language of the lane runner, only when the project's CI has no Node: a port to the language its CI scripts already use (recommended, the team can read and change it), or the ready Node scripts with one more program on the runner.
 - Which of the new checks to add now.
 
 List everything else under "I will do this unless you object", one line each: the budget, the schedule, health as a report without a minimum ([references/health.md](references/health.md)), code owners for check configs.
@@ -95,7 +96,7 @@ Done when the user says go.
 
 Only the parts the user chose. One change per slice, each by the project's own commit and review rules. Read [references/platforms.md](references/platforms.md) before writing pipeline files, for the runner's own shell and OS.
 
-1. **Fast lane.** Copy `scripts/` into the project: `ci/`, or `lanes/` when the project already has a `ci/`; then change the path in the templates and in `runAll`. Write `ci/lanes.json` from [assets/lanes.example.json](assets/lanes.example.json), ignore `reports/` in git, add the pipeline from [assets/github/](assets/github) or [assets/gitlab/](assets/gitlab). `node ci/lanes.mjs --list` prints what a diff would run. Keep the old jobs required and run both until they agree on ten changes, enough to meet each kind of diff once (with few changes: on the planted breaks of step 7); then make the lane required and delete the old jobs. A project whose build tool already finds what a change affects keeps it as the engine: one check calls that command.
+1. **Fast lane.** Copy `lanes.mjs` and `forge.mjs` from `scripts/` into the project (with the sentinel also `sentinel.mjs` and `fixer-brief.md`): `ci/`, or `lanes/` when the project already has a `ci/`; then change the path in the templates and in `runAll`. When the user chose another language, write the runner by [references/porting.md](references/porting.md) and go on only after `conformance.mjs` passes. Write `ci/lanes.json` from [assets/lanes.example.json](assets/lanes.example.json), ignore `reports/` in git, add the pipeline from [assets/github/](assets/github) or [assets/gitlab/](assets/gitlab). `node ci/lanes.mjs --list` prints what a diff would run. Keep the old jobs required and run both until they agree on ten changes, enough to meet each kind of diff once (with few changes: on the planted breaks of step 7); then make the lane required and delete the old jobs. A project whose build tool already finds what a change affects keeps it as the engine: one check calls that command.
 2. **Full lane** on its schedule, skipping a commit that is already green. When a push to the trunk publishes a release, the release [waits for this lane](references/platforms.md#a-release-waits-for-the-checks) from the same change on: otherwise what left the fast lane ships untested.
 3. **Protection.** Code owners for the pipeline files, `ci/` and every linter and test config, so a red check is fixed in the code.
 4. **Sentinel** in `notify`, then in the mode the user chose.

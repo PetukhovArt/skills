@@ -24,7 +24,7 @@ stages: [verdict, comment]
 
 .lane:
   stage: verdict
-  # The project's own image, with Node 20 or newer added for the scripts.
+  # The project's own image, with Node 20 or newer, or with the language of a ported runner.
   image: node:24
   before_script:
     - echo "replace with the toolchain and the dependency cache"
@@ -42,7 +42,7 @@ fast-lane:
   script:
     - node ci/lanes.mjs --lane fast
 
-# In a job of its own, so that the checks never see its token.
+# In a job of its own with the script of the trunk, so that code from the change never sees its token.
 comment:
   stage: comment
   image: node:24
@@ -56,6 +56,8 @@ comment:
     name: lane-comment
     action: access
   script:
+    - git fetch --quiet --depth=1 origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+    - git checkout --quiet FETCH_HEAD -- ci
     - node ci/forge.mjs comment reports/lanes.md
 
 full-lane:
