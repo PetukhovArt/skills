@@ -42,7 +42,8 @@ A sentinel on Linux cannot repeat a failure of a Windows build. Run it on the OS
 Any command-line agent that edits files without asking and exits. The prompt is added as the last argument; when the agent wants it elsewhere, put `{prompt}` there, in quotes: `<agent> --message "{prompt}" --yes`. Check each flag against the installed version:
 
 - `claude -p --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(node:*) Bash(<build tool>:*)" --effort high`, with one entry per program the checks call (a flag that takes one value goes last, so the prompt is not read as one more tool);
-- `codex exec --sandbox workspace-write`.
+- `codex exec --sandbox workspace-write`;
+- `agy --mode accept-edits -p` (Antigravity); which commands it may run comes from its own settings.
 
 Allow the commands that `lanes.json` runs and nothing that publishes.
 

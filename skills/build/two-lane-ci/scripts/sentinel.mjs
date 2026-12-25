@@ -265,7 +265,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     writeFileSync(failure, plain(before.output))
     const facts = join(home, 'facts.json')
     const { lastGreen, suspects, checks } = found
-    const known = { branch, sha: latest.sha, checks, reproduce: redLane, failure, lastGreen: lastGreen?.sha, suspects }
+    const known = { workdir: slashes(dir), branch, sha: latest.sha, checks, reproduce: redLane, failure, lastGreen: lastGreen?.sha, suspects }
     writeFileSync(facts, JSON.stringify(known, null, 2))
     const brief = settings.brief ? join(root, settings.brief) : join(HERE, 'fixer-brief.md')
     const paths = [brief, facts].map(slashes)

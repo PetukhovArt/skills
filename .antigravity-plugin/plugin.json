@@ -1,0 +1,16 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "petukhovart-skills",
+  "displayName": "Artem Petukhov's skills",
+  "version": "0.2.0",
+  "description": "Artem Petukhov's agent skills: small, composable, harness-agnostic.",
+  "author": {
+    "name": "Artem Petukhov",
+    "url": "https://github.com/PetukhovArt"
+  },
+  "homepage": "https://github.com/PetukhovArt/skills",
+  "repository": "https://github.com/PetukhovArt/skills",
+  "license": "MIT",
+  "keywords": ["skills", "agents", "workflow"],
+  "skills": ["./skills/shape/raise-the-bar", "./skills/build/two-lane-ci"]
+}

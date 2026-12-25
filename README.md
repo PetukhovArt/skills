@@ -1,6 +1,6 @@
 # Skills
 
-My agent skills, the ones that earned a place in my daily work. Each one is small and harness-agnostic: plain prose that works with any model, on any OS, in Claude Code, Codex, Cursor and other Agent Skills harnesses. Adapt them freely.
+My agent skills, the ones that earned a place in my daily work. Each one is small and harness-agnostic: plain prose that works with any model, on any OS, in Claude Code, Codex, Antigravity, Cursor and other Agent Skills harnesses. Adapt them freely.
 
 ## Install
 
@@ -29,6 +29,15 @@ codex plugin add petukhovart-skills@petukhovart-skills
 </details>
 
 <details>
+<summary><strong>Antigravity</strong></summary>
+
+```bash
+agy plugin install https://github.com/PetukhovArt/skills
+```
+
+</details>
+
+<details>
 <summary><strong>Any other agent, or editable files</strong> (manual updates)</summary>
 
 ```bash
@@ -38,6 +47,16 @@ npx skills@latest add PetukhovArt/skills -a <agent>  # cursor, opencode, windsur
 To update, run `npx skills@latest update`, and re-run `add` to pick up new skills.
 
 </details>
+
+## Use
+
+A user-invoked skill runs only when you name it:
+
+| Agent | Type |
+|---|---|
+| Claude Code | `/two-lane-ci`, or `/petukhovart-skills:two-lane-ci` from the plugin |
+| Codex | `$two-lane-ci`; `$` lists what is installed |
+| Antigravity | `/two-lane-ci`, or `/petukhovart-skills:two-lane-ci` from the plugin |
 
 ## Skills
 

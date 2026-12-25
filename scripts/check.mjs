@@ -77,12 +77,13 @@ for (const bucket of readdirSync(join(repo, "skills"))) {
   else if (!skills.some((s) => s.bucket === bucket)) fail(dir, "empty bucket: remove it until its first skill");
 }
 
-const pluginFile = join(repo, ".claude-plugin", "plugin.json");
-const plugin = JSON.parse(read(pluginFile));
 const promoted = skills.filter((s) => PROMOTED.includes(s.bucket)).map((s) => s.path).sort();
-const shipped = [...(plugin.skills ?? [])].sort();
-for (const p of promoted.filter((p) => !shipped.includes(p))) fail(pluginFile, `skills is missing ${p}`);
-for (const p of shipped.filter((p) => !promoted.includes(p))) fail(pluginFile, `skills lists ${p}, which is not a promoted skill`);
+for (const folder of [".claude-plugin", ".antigravity-plugin"]) {
+  const pluginFile = join(repo, folder, "plugin.json");
+  const shipped = [...(JSON.parse(read(pluginFile)).skills ?? [])].sort();
+  for (const p of promoted.filter((p) => !shipped.includes(p))) fail(pluginFile, `skills is missing ${p}`);
+  for (const p of shipped.filter((p) => !promoted.includes(p))) fail(pluginFile, `skills lists ${p}, which is not a promoted skill`);
+}
 
 const readme = read(join(repo, "README.md"));
 for (const s of skills) {
