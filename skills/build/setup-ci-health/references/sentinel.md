@@ -1,5 +1,8 @@
-# Sentinel: keeping the full lane green
+# Bundled issue and repair driver
 
+Use this component only for the lane runner with forge issues. For deployment, trigger selection, escalation and the four authority levels follow [Sentinel setup](sentinel-setup.md).
+
+- [Installation](#installation)
 - [What one round does](#what-one-round-does)
 - [Modes](#modes)
 - [Where it runs](#where-it-runs)
@@ -7,43 +10,43 @@
 - [Settings](#settings)
 - [Safety](#safety)
 
+## Installation
+
+Copy `sentinel.mjs`, `forge.mjs` and `lanes.mjs` from the bundled scripts into the same trusted directory. Include `lanes.json` or pass its path with `--config`. In either repair mode copy [fixer-brief.md](../scripts/fixer-brief.md) alongside them or set `sentinel.brief` to a nonempty file relative to the project root. Run `node ci/sentinel.mjs --dry-run` with the selected directory and configuration before enabling a trigger. The driver checks the brief before it opens any incident.
+
 `node ci/sentinel.mjs` makes one round; `--every <minutes>` repeats it; `--dry-run` prints the decision and changes nothing, on the forge or in the clone. All state is on the forge (the issue, its comments, the fix branch), so rounds can run from anywhere, but only from one place at a time.
 
 ## What one round does
 
-1. Takes the latest finished full lane of each branch in `branches`.
-2. Green: closes the open issue, if there is one.
+1. Checks the newest full lane per branch for the selected event. Manual runs and request runs are excluded. Pending or skipped runs cannot close issues. Missing or pending required jobs prevent repair and recovery. With explicit `requiredJobs`, only those jobs determine the verdict and supply failure logs. Without them the driver follows the overall run.
+2. Green closes only an incident with matching branch, workflow, event and required job names. When upgrading, reconcile old branch-only issues manually after verifying the matching jobs.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
-   A run without a red check (a lost runner, a health score under its minimum) gets an issue that says so, and no agent.
+   A run without a named red check (a lost runner or a low health score) gets an issue and no agent. In `notify` the round ends with the report. The remaining steps apply only to eligible repair attempts.
 4. Runs the red checks at that commit in a separate worktree. **If they pass, no agent starts**: the failure is a flake or a difference between machines, and the issue says so.
 5. Starts the agent with [fixer-brief.md](../scripts/fixer-brief.md).
 6. Checks the result: it changed something, touched no protected file, stayed under `maxFiles`, passes the red checks and the fast lane.
 7. Publishes by `mode`, or puts the reason and the rejected patch into the issue.
 
-One attempt per commit, `maxAttempts` per issue. While a fix is open for review, nothing new starts.
+While a fix is open for review, nothing new starts.
 
 ## Modes
 
 | `mode` | Effect | Use it when |
 |---|---|---|
-| `notify` | the issue only | the default, and the first week: is the full lane stable, are the suspects right? |
-| `pr` | a pull or merge request with the fix | the issues named the right suspects and the failures were real |
-| `push` | the fix goes to the trunk; if the trunk moved, it is rebased and verified again; if the push is refused, a request is opened | ten fixes in a row were merged without edits, the red trunk stops the team, and the owner agreed in writing |
+| `notify` | the issue only | default until repair is authorized |
+| `pr` | a pull or merge request with the fix | verified repair requests are approved |
+| `push` | the fix goes to the trunk; if the trunk moved, it is rebased and verified again; if the push is refused, a request is opened | all [direct push prerequisites](sentinel-setup.md#agree-on-deployment) hold |
 
 ## Where it runs
 
-- **A CI job** after the full lane (GitHub: [sentinel.yml](../assets/github/sentinel.yml); GitLab: a schedule with `LANE=sentinel`). Nobody's computer has to be on. The agent's key becomes a CI secret.
+- **A CI job** after the full lane (GitHub: [sentinel.yml](../assets/github/sentinel.yml); GitLab: a schedule with `LANE=sentinel`). Nobody's computer has to be on. Only repair modes need agent credentials in CI.
 - **A machine of the team**: `--every 10` under the system's scheduler or service manager, with a signed-in `gh` or `glab` and the agent's own login. The right choice when the full lane needs hardware or a network that CI does not have.
 
 A sentinel on Linux cannot repeat a failure of a Windows build. Run it on the OS of the checks it guards, or leave those checks to people.
 
 ## The agent command
 
-Any command-line agent that edits files without asking and exits. The prompt is added as the last argument; when the agent wants it elsewhere, put `{prompt}` there, in quotes: `<agent> --message "{prompt}" --yes`. Check each flag against the installed version:
-
-- `claude -p --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(node:*) Bash(<build tool>:*)" --effort high`, with one entry per program the checks call (a flag that takes one value goes last, so the prompt is not read as one more tool);
-- `codex exec --sandbox workspace-write`;
-- `agy --mode accept-edits -p` (Antigravity); which commands it may run comes from its own settings.
+For `pr` and `push`, start a fresh agent session in the repair worktree. Choose a command that edits files unattended and exits. The prompt is appended as the last argument. To place it elsewhere, quote the placeholder as in `<agent> --message "{prompt}" --yes`. Verify the installed command supports noninteractive execution, limited permissions, a working directory and a bounded runtime.
 
 Allow the commands that `lanes.json` runs and nothing that publishes.
 
@@ -57,9 +60,11 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 | `agent` | required unless `mode` is `notify` |
 | `setup` | none; the install command for a fresh worktree |
 | `runner` | `node <this folder>/lanes.mjs`; the command of a [ported runner](porting.md), called from the project root |
+| `event` | Set `push` or `schedule`. Use a separate config per suite. Legacy configs select the latest eligible event only. |
+| `requiredJobs` | empty for legacy configs. Set exact job names for the full suite |
 | `branches` | the trunk; add release branches here |
-| `protected` | none; globs a fix may not touch. `.github/**`, `.gitlab/**`, `.gitlab-ci.yml`, `CODEOWNERS` and the lanes folder always are |
-| `maxFiles` | 15 |
+| `protected` | Additional positive path globs. Required for `push`. The driver always protects common test paths, snapshot files, pipeline controls, `CODEOWNERS` and its own folder. |
+| `maxFiles` | 15 by default to keep a repair small enough for a focused review |
 | `maxAttempts` | 2 |
 | `timeoutMinutes` | 45, for each command |
 | `label` | `ci-sentinel` |
@@ -67,7 +72,7 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 | `brief` | the bundled one |
 | `mention` | `false`; `true` pings the authors of the suspects |
 
-Put into `protected` everything that decides what is checked: linter and test configs, baselines, tests of critical modules.
+In both repair modes, a test change needs a person. Add project-specific test paths, fixtures, baselines, build files and check configs to `protected`. Inspect the built-in patterns in [sentinel.mjs](../scripts/sentinel.mjs) and compare them with tracked files. Prove an attempted test edit is rejected. Where tests share files with product code, protect those files or keep repairs disabled until a trusted guard covers them.
 
 ## Safety
 

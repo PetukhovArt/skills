@@ -1,4 +1,14 @@
-# Health: one number a team can act on
+# Health on each pull or merge request
+
+Ship one updating card for every request in a CI rollout, including targeted edits. Use the existing pipeline or the lane runner. Keep the score advisory unless the owner explicitly approves a minimum. A green score never overrides a failed required job.
+
+## Choose metrics from evidence
+
+Start with applicable base signals such as required tests, type errors, new violations, duplicated code and changed-line coverage. Add project-specific signals derived from actual invariants, review themes and regressions. For example, a client with lazy loading can measure entry bundle growth. A schema service might block incompatible changes and measure the number of untested migrations. Avoid scoring the same finding twice.
+
+For each candidate record its evidence, purpose, scope, command, unit, expected author action and either a blocking condition or good, bad and weight. Agree on the set. If a necessary rule has no tool, [build and prove it](checks.md#review-work). When evidence is missing, show the gap and how to measure it. Never invent a number or a project-specific rule.
+
+## Scoring
 
 `lanes.mjs` computes it from the checks of the lane that ran:
 
@@ -17,25 +27,27 @@ Start with two to four metrics. Each one answers "what will the author do about 
 
 ## Defining a metric
 
+Example for a project that limits checked-in snapshots to keep reviews small. This command lists tracked snapshot paths in Git on any runner.
+
 ```json
-{ "name": "clones", "run": "<clone detector>", "report": true,
-  "metric": { "number": "(\\d+) clones found", "good": 0, "bad": 10, "weight": 1 } }
+{ "name": "snapshot-count", "run": "git ls-files -- \"*.snap\"", "report": true,
+  "metric": { "count": "\\.snap$", "good": 0, "bad": 10, "weight": 1 } }
 ```
+
+With two lines, `ui/a.snap` and `ui/b.snap`, this metric alone costs two points. With all gates passing the card shows 8/10.
 
 - `number`: a pattern with one group, the value itself.
 - `count`: a pattern; the value is the number of output lines that match it.
 - `good` and `bad` work both ways: coverage has `"good": 80, "bad": 50`.
 
-Take `good` and `bad` from the project's own numbers. Run the metric on the last 20 merged changes: `good` is what the better half reaches, `bad` is the worst one the team would still send back. In the fast lane prefer tools that look at the diff; a number about the whole repo cannot be moved by one change, so its place is the full lane.
+Calibrate `good` and `bad` on the last 20 merged changes. Set `good` to what the better half reaches and `bad` to the worst result the team would send back. Use available history only and label thresholds provisional for small samples. Prefer diff metrics for the fast lane and whole-repo metrics for the full lane.
 
-## From a report to a gate
+## Publish and verify
 
-1. Two weeks as a report. Read every score marked yellow or red (under 9) and ask whether the change deserved it. Fix the metric where it did not.
-2. Set `"health": { "min": <the score that separated the changes you would send back> }`.
-3. When a metric is always at `good`, turn it into a gate.
+Show score out of 10, verdict, check or metric, result, points lost and a link to the current pipeline. Explain zero from a failed gate. Mark unavailable results and skipped scope. If no valid report exists show Health unavailable. Optional additions include timing, coverage deltas, risk, drift, expanded details, native checks and resolvable discussions. The integrator chooses these independently.
 
-Raise the minimum when the median rises, not on a date.
+Use the forge API through its authenticated client (such as `gh api` or `glab api`) or [forge.mjs](../scripts/forge.mjs). On GitHub list issue comments for the PR, then create or update by comment ID. On GitLab list notes on the MR by project and IID, then create or update by note ID. For the bundled publisher configure the trusted numeric `HEALTH_PUBLISHER_ID` for app tokens. With user tokens the adapter can read the signed-in user ID. Never derive the ID from the change or its report. Use a stable marker (`<!-- setup-ci-health -->`) and a dedicated publisher identity. Serialize by request and reject stale head results. Preserve unrelated comments. Verify the saved author and body by reading the card back. The bundled publisher prints created, updated or skipped on success. A nonzero exit means publication failed. Keep the error visible even when the publication job is advisory.
 
-## Risk of a change
+Run the publisher even after failure. Keep credentials and publisher code outside untrusted execution. For forks or restricted branches, configure a trusted provider integration that verifies repository, request, SHA and artifact origin. Treat reports as untrusted data. If no safe writer is available, expose the same card in the request's native check summary where supported, retain the artifact and [hand off](sentinel-setup.md#handoff) missing permissions. An artifact alone leaves publication pending.
 
-Health describes the code. For "can this merge without a person", combine it with what the change touches: keep a list of paths where a person always reviews (payments, authorization, migrations, public API, the pipeline itself), enforced by code owners. A change outside that list, green and with health at the minimum or above, is a candidate for auto-merge. Start with documentation and dependency patches and widen the list as the escape count stays low ([checks.md](checks.md#what-a-dependency-graph-cannot-see)).
+On a scratch request, verify a known bad result, its cost or gate, correction in the same card, and the missing-report path. Check an older run cannot overwrite the current result. Keep the previous protections throughout.

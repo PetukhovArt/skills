@@ -34,7 +34,7 @@ const CI_FILES = {
   ],
 }
 const CLI = { github: 'gh', gitlab: 'glab' }
-const NO_FORGE = 'the measurement, the health comment and the sentinel; checks can still be timed on this machine'
+const NO_FORGE = 'the bundled measurement, Health publisher and issue driver; checks can still be timed on this machine'
 
 const git = (...args) => {
   try {
@@ -110,7 +110,7 @@ const rightsRows = ({ role, canPush, canAdmin, issues }) => [
     : limited('Change CI settings', role, 'required checks, protected branches and CI secrets', 'have a maintainer ready for those steps'),
   issues
     ? ok('Issues', 'on')
-    : limited('Issues', 'off', 'the sentinel has nowhere to report', 'turn issues on, or leave the sentinel out'),
+    : limited('Issues', 'off', 'the bundled issue driver needs issues', 'use an agreed external channel or request issues'),
 ]
 
 const forgeFix = root => {

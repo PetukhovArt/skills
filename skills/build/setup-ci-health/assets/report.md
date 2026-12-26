@@ -1,37 +1,28 @@
-# CI in two lanes: what changed for <project>
+# CI setup handoff
 
-<One sentence: the wait before, the wait now, over how many verdicts.>
+Project, product, approved scope, branch, revision and evidence links
 
-<The table of `stats.mjs --against`, only the rows that matter to this reader.>
+Decisions, reasons, owner approvals, baseline file, filters and outstanding questions
 
-## Targets
+Replace the illustrative rows with observed data before handoff.
 
-| Metric | Before | Target | Reached |
-|---|---|---|---|
+| Measure | Before | Target | Observed | Source, sample size and limits |
+|---|---|---|---|---|
+| Time to verdict (example) | 12 min | 3 min | 2 min 48 s | Median of five matched scratch changes |
+| Red verdicts unrelated to the change | | | | Inspected logs / all red verdicts |
+| Trunk red until green | | | | Matching series and open incidents |
+| Runner time | | | | |
+| Required checks and coverage | | | | |
+| Recurring review themes automated / identified | | | | |
 
-<For each target that was missed: what blocks the rest, with its measurement.>
+Keep comparable observations separate from estimates. Mark missing evidence and omit unrelated rows.
 
-## What it is worth
+| Change or probe | Expected | Status and observed result | Evidence | Owner and next action |
+|---|---|---|---|---|
+| Required tests (example) | Fail then pass | Verified | Scratch runs 41 and 42 | Complete |
 
-- Waiting: <merges per working day> changes a day x <verdicts per change> x <minutes saved per verdict> x 5 days / 60 = <hours a week the team waits less>.
-- Runners: <runner time per verdict before and after> x <verdicts a month> = <hours a month>, <price if the user gave one>.
-
-## What is checked now
-
-| Check | Before | Fast lane | Full lane |
-|---|---|---|---|
-
-Left the fast lane: <each check, and the full-lane run that covers it now>.
-New rules a program decides: <rule and its tool; how often review raised it before>.
-
-## Red trunk
-
-<Full-lane runs since the switch, how many were red, median time from red to green, fixes by the sentinel and by people.>
-
-## How it was measured
-
-Before: <window, number of verdicts>. After: <window, number of verdicts>. The set of checks differs between the two, so this compares the wait, not the speed of the same work. <Anything unusual in either window.>
-
-## Next
-
-<Up to three items with the number that makes each one worth doing.>
+- Health card link, metrics and reasons, approved thresholds and proof of updates
+- Legacy findings, comparison base and proof that new debt fails
+- Sentinel scope, trigger, runtime, authority, escalation, recovery and restart proof
+- Status, logs, stop, reconfiguration and rollback instructions
+- Outstanding maintainer requests and exact verification steps

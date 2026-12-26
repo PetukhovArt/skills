@@ -14,6 +14,10 @@ const HELP = `Watches the full lane: reports a red trunk in an issue and, when a
 
 node sentinel.mjs [options]
 
+  --inspect           read only, no lane config or issue. Print JSON for one trigger:
+                      --branch <ref> --event push|schedule --job <name> [--job ...]
+                      --workflow <file or exact pipeline name> (optional on GitLab)
+                      [--since <ISO timestamp of last due window>]
   --dry-run           print the decision, change nothing
   --every <minutes>   repeat instead of one round
   --config <file>     lanes.json next to this script by default
@@ -28,11 +32,17 @@ const MAX_PATCH = 20_000
 const FORGE_TOKENS = ['GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN', 'CI_JOB_TOKEN']
 const RUNNER_TOKENS = ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN']
 const STEP_FILES = ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE']
-const ALWAYS_PROTECTED = ['.github/**', '.gitlab-ci.yml', '.gitlab/**', '**/CODEOWNERS']
+const ALWAYS_PROTECTED = [
+  '.github/**', '.gitlab-ci.yml', '.gitlab/**', '**/CODEOWNERS',
+  '**/{test,tests,__tests__,spec,specs,__snapshots__}/**',
+  '**/*.{test,spec}.*', '**/*_test.*', '**/test_*.*', '**/*Test.*', '**/*Tests.*', '**/*.snap',
+]
 const NO_HOOKS = '/dev/null/no-hooks'
 const DEFAULTS = {
   mode: 'notify',
   branches: null,
+  requiredJobs: [],
+  event: null,
   label: 'ci-sentinel',
   setup: '',
   runner: '',
@@ -50,12 +60,23 @@ const log = line => console.log(`[${new Date().toISOString()}] ${line}`)
 const short = sha => sha.slice(0, 8)
 const attemptMark = sha => `<!-- sentinel:attempt ${sha} -->`
 const seenMark = sha => `<!-- sentinel:seen ${sha} -->`
-const issueTitle = branch => `Full lane is red on ${branch}`
+const issueTitle = (branch, workflow, event, jobs) =>
+  `Full lane is red on ${branch} (${workflow}, ${event}${jobs.length ? ', ' + [...jobs].sort().join(', ') : ''})`
 
 export const settingsOf = config => {
   const settings = { ...DEFAULTS, ...config.sentinel }
   const unknown = Object.keys(settings).filter(key => !(key in DEFAULTS))
-  if (unknown.length) throw new Error(`unknown sentinel key: ${unknown.join(', ')}`)
+  if (unknown.length) throw new Error(`unknown sentinel key: ${unknown.join(', ')}. Valid keys: ${Object.keys(DEFAULTS).join(', ')}`)
+  if (settings.event !== null && !['push', 'schedule'].includes(settings.event))
+    throw new Error('sentinel.event must be push or schedule')
+  if (typeof settings.mention !== 'boolean') throw new Error('sentinel.mention must be true or false')
+  if (!Array.isArray(settings.requiredJobs) || settings.requiredJobs.some(name => typeof name !== 'string' || !name.trim()))
+    throw new Error('sentinel.requiredJobs must list job names')
+  if (!Array.isArray(settings.protected) || settings.protected.some(glob =>
+    typeof glob !== 'string' || !glob.trim() || glob.startsWith('!')))
+    throw new Error('sentinel.protected must list positive path globs')
+  if (settings.mode === 'push' && !settings.protected.length)
+    throw new Error('push requires sentinel.protected globs for project tests, baselines and check configurations')
   if (!MODES.includes(settings.mode)) throw new Error(`sentinel.mode is ${MODES.join(', ')}`)
   if (settings.mode !== 'notify' && !settings.agent)
     throw new Error('sentinel.agent is missing: the headless agent command, or set mode to "notify"')
@@ -148,10 +169,19 @@ const fence = text => `\`\`\`\`text\n${text.replaceAll('````', "''''")}\n\`\`\`\
 const details = (title, text) => `<details><summary>${title}</summary>\n\n${fence(text)}\n\n</details>`
 const tail = (text, lines = LOG_TAIL) => plain(text).trimEnd().split('\n').slice(-lines).join('\n')
 
-const investigate = async (forge, latest, runs, config) => {
-  const jobs = (await forge.jobs(latest)).filter(job => job.state === 'red' && job.blocking)
+const investigate = async (forge, latest, runs, config, required) => {
+  const jobs = (await forge.jobs(latest)).filter(job =>
+    job.state === 'red' && (required.length ? required.includes(job.name) : job.blocking))
   const logs = await Promise.all(jobs.map(job => forge.log(job).catch(error => `log not available: ${error.message}`)))
-  const lastGreen = runs.find(run => run.state === 'green')
+  let lastGreen
+  for (const run of runs.slice(1)) {
+    if (!['green', 'red'].includes(run.state)) continue
+    const status = required.length ? (await requiredVerdict(forge, run, required)).status : run.state
+    if (status === 'green') {
+      lastGreen = run
+      break
+    }
+  }
   const suspects = lastGreen ? await forge.mergedBetween(lastGreen.sha, latest.sha).catch(() => []) : []
   return {
     jobs: jobs.map((job, i) => ({ name: job.name, url: job.url, log: logs[i] })),
@@ -238,6 +268,9 @@ const openWorkspace = (root, branch, sha) => {
 
 const untracked = dir => git(['ls-files', '--others', '--exclude-standard', '-z'], dir).split('\0').filter(Boolean)
 
+const changedPaths = (dir, base, target) =>
+  git(['diff', '--no-renames', '--name-only', '-z', base, target], dir).split('\0').filter(Boolean)
+
 const stageFix = (dir, sha, untrackedBefore) => {
   const known = new Set(untrackedBefore)
   const isToolState = file => {
@@ -254,7 +287,7 @@ const stageFix = (dir, sha, untrackedBefore) => {
   } catch (error) {
     log(`tool files were left in the worktree: ${error.message}`)
   }
-  return git(['diff', '--cached', '--name-only', sha], dir).split('\n').filter(Boolean)
+  return changedPaths(dir, sha, '--cached')
 }
 
 const slashes = path => path.replaceAll('\\', '/')
@@ -299,8 +332,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     const { lastGreen, suspects, checks } = found
     const known = { workdir: slashes(dir), branch, sha: latest.sha, checks, reproduce: redLane, failure, lastGreen: lastGreen?.sha, suspects }
     writeFileSync(facts, JSON.stringify(known, null, 2))
-    const brief = settings.brief ? join(root, settings.brief) : join(HERE, 'fixer-brief.md')
-    const paths = [brief, facts].map(slashes)
+    const paths = [settings.brief, facts].map(slashes)
     const untrackedBefore = untracked(dir)
     gitConfig = watchGitConfig(dir)
     log('starting the agent')
@@ -312,9 +344,13 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     if (!files.length) return stop('The agent changed nothing.', details('Agent output', tail(agent.output)))
     const patch = (base = latest.sha) => details('The rejected patch', git(['diff', '--cached', base], dir).slice(0, MAX_PATCH))
     const guarded = matcher([...ALWAYS_PROTECTED, `${scripts}/**`, `${dirname(config)}/**`, config, ...settings.protected])
-    const touched = files.filter(guarded)
-    if (touched.length) return stop(`The fix edits files that decide what is checked: ${touched.join(', ')}. A person has to decide.`, patch())
-    if (files.length > settings.maxFiles) return stop(`The fix touches ${files.length} files, more than ${settings.maxFiles}.`, patch())
+    const checkScope = (paths, base) => {
+      const touched = paths.filter(guarded)
+      if (touched.length) return stop(`The fix edits files that decide what is checked: ${touched.join(', ')}. A person has to decide.`, patch(base))
+      if (paths.length > settings.maxFiles) return stop(`The fix touches ${paths.length} files, more than ${settings.maxFiles}.`, patch(base))
+    }
+    const blocked = checkScope(files, latest.sha)
+    if (blocked) return blocked
 
     git(['reset', '--soft', latest.sha], dir)
     const title = settings.title.replaceAll('{checks}', found.checks.join(', ')).replaceAll('{branch}', branch)
@@ -342,7 +378,7 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
       try {
         if (head !== latest.sha) {
           git(['rebase', '--quiet', head], dir, identity(dir))
-          const stale = await verify(head)
+          const stale = checkScope(changedPaths(dir, head, 'HEAD'), head) || await verify(head)
           if (stale) return stale
         }
         push(branch)
@@ -373,21 +409,66 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
   }
 }
 
+const requiredVerdict = async (forge, run, required) => {
+  if (!run) return { status: 'missing', missing: required }
+  const jobs = await forge.jobs(run)
+  const failed = []
+  const missing = []
+  const pending = []
+  for (const name of required) {
+    const matches = jobs.filter(job => job.name === name)
+    if (matches.some(job => job.state === 'red')) failed.push(name)
+    else if (!matches.length || matches.some(job => ['skipped', 'canceled'].includes(job.state))) missing.push(name)
+    else if (matches.some(job => job.state !== 'green')) pending.push(name)
+  }
+  let status = 'green'
+  if (failed.length) status = 'red'
+  else if (run.state === 'running' || pending.length) status = 'pending'
+  else if (!['green', 'red'].includes(run.state) || missing.length) status = 'missing'
+  return { status, run, failed, missing, pending }
+}
+
+const inspect = async ({ branch, workflow, event, job, since }) => {
+  if (!branch || !['push', 'schedule'].includes(event) || !job?.length || job.some(name => !name.trim()))
+    throw new Error('--inspect needs --branch, --event push|schedule and at least one --job')
+  const forge = openForge()
+  if (forge.kind === 'github' && !workflow) throw new Error('--workflow is required on GitHub')
+  if (since !== undefined && !Number.isFinite(Date.parse(since))) throw new Error('invalid --since date')
+  const runs = await forge.runs({ branch, name: workflow, event })
+  const run = runs.find(item => item.event === event && (forge.kind !== 'gitlab' || !workflow || item.workflow === workflow))
+  if (since && !(Date.parse(run?.createdAt) >= Date.parse(since)))
+    return { status: 'overdue', since, lastRun: run, missing: job }
+  return requiredVerdict(forge, run, job)
+}
+
 const watchBranch = async ({ forge, root, configFile, branch, config, settings, dryRun }) => {
-  const runs = await forge.runs({ name: config.fullLane, branch, limit: 30 })
-  const latest = runs.find(run => ['green', 'red'].includes(run.state))
-  const title = issueTitle(branch)
+  const candidates = await forge.runs({ name: config.fullLane, branch, event: settings.event, limit: 30 })
+  const eligible = candidates.filter(run => ['push', 'schedule'].includes(run.event)
+    && (forge.kind !== 'gitlab' || run.workflow === config.fullLane))
+  const event = settings.event ?? eligible[0]?.event
+  const runs = eligible.filter(run => run.event === event)
+  const latest = runs[0] && { ...runs[0] }
+  if (!latest || !['green', 'red'].includes(latest.state))
+    return log(`${branch}: no current finished full lane`)
+  if (settings.requiredJobs.length) {
+    const result = await requiredVerdict(forge, latest, settings.requiredJobs)
+    if (result.missing.length || result.pending.length)
+      throw new Error(`${branch}: check required jobs before repair or recovery: ${JSON.stringify(result)}`)
+    latest.state = result.status
+  }
+  const title = issueTitle(branch, config.fullLane, event, settings.requiredJobs)
   let issue = await forge.openIssue(settings.label, title)
   const openFixes = latest?.state === 'red' ? await forge.openChanges(BRANCH_PREFIX, branch) : []
   const step = decide({ latest, issue, openFixes, settings })
   log(`${branch}: ${latest ? `${latest.state} at ${short(latest.sha)}` : 'no finished full lane'}, ${step}`)
   if (dryRun || ['idle', 'known', 'waiting'].includes(step)) return
   if (step === 'close') {
-    await forge.commentIssue(issue.id, `Green again at ${short(latest.sha)}: ${latest.url}`)
+    const recovery = settings.requiredJobs.length ? 'Required jobs passed' : 'Green again'
+    await forge.commentIssue(issue.id, `${recovery} at ${short(latest.sha)}: ${latest.url}`)
     await forge.closeIssue(issue.id)
     return
   }
-  const found = await investigate(forge, latest, runs, config)
+  const found = await investigate(forge, latest, runs, config, settings.requiredJobs)
   const body = reportBody({ latest, branch, found, settings })
   if (!issue) issue = await forge.createIssue({ title, body, label: settings.label })
   else if (!issue.text.includes(seenMark(latest.sha))) await forge.commentIssue(issue.id, body)
@@ -405,6 +486,12 @@ const watchBranch = async ({ forge, root, configFile, branch, config, settings, 
 const main = async () => {
   const { values } = parseArgs({
     options: {
+      inspect: { type: 'boolean' },
+      branch: { type: 'string' },
+      workflow: { type: 'string' },
+      event: { type: 'string' },
+      job: { type: 'string', multiple: true },
+      since: { type: 'string' },
       every: { type: 'string' },
       'dry-run': { type: 'boolean' },
       config: { type: 'string', default: join(HERE, 'lanes.json') },
@@ -412,11 +499,18 @@ const main = async () => {
     },
   })
   if (values.help) return console.log(HELP)
+  if (values.inspect) return console.log(JSON.stringify(await inspect(values)))
+  if (['branch', 'workflow', 'event', 'job', 'since'].some(key => key in values))
+    throw new Error('run selectors require --inspect')
   const config = validate(JSON.parse(readFileSync(values.config, 'utf8')))
   const settings = settingsOf(config)
   const configFile = realpathSync(values.config)
   const root = realpathSync(git(['rev-parse', '--show-toplevel'], dirname(configFile)))
-  if (settings.brief && !existsSync(join(root, settings.brief))) throw new Error(`no brief at ${settings.brief}`)
+  if (settings.mode !== 'notify') {
+    settings.brief = settings.brief ? join(root, settings.brief) : join(HERE, 'fixer-brief.md')
+    if (!existsSync(settings.brief) || !readFileSync(settings.brief, 'utf8').trim())
+      throw new Error(`missing or empty repair brief at ${settings.brief}`)
+  }
   const forge = openForge(process.env, root)
   if (process.env.CI && !values['dry-run']) dropTokenFromRemote(root)
   const tick = async () => {

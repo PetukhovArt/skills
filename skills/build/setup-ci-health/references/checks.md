@@ -1,10 +1,9 @@
 # Checks: choosing them on the spot and following the diff
 
-This file names tools in one place only, as candidates in place of [slow ones](#replacing-a-slow-tool); architecture has a [list of candidates](architecture.md) of its own, because no standard tool covers it. The languages, the build and the tools come from the project in front of you; the mechanisms below are the same everywhere.
-
 - [Choosing a tool](#choosing-a-tool)
 - [Replacing a slow tool](#replacing-a-slow-tool)
 - [How a check follows the diff](#how-a-check-follows-the-diff)
+- [Review work](#review-work) and [no new debt](#no-new-debt)
 - [What a full set covers](#what-a-full-set-covers)
 - [Writing lanes.json](#writing-lanesjson)
 - [What a dependency graph cannot see](#what-a-dependency-graph-cannot-see)
@@ -18,23 +17,19 @@ For each kind of check the project needs, stop at the first that works:
 3. **An established tool of that ecosystem.** Look it up now, in the package registry and its current documentation. It qualifies when it runs without a person, returns a non-zero exit code on a finding, works on every OS the team uses, had a release within a year and has a license the project can accept.
 4. **A small project script**, for rules about the project itself or about the diff.
 
-Try the candidate on the whole repo before proposing it: the number of findings, the time, and three findings read in the code. Propose one tool per kind, with those numbers. One rule lives in one tool: when a new tool takes over a rule, turn it off in the old one in the same change.
+Try the candidate on the whole repo before proposing it. Record elapsed time, the finding count and up to three findings verified in code. Plant a violation in a disposable checkout, see the check fail and restore the clean result. Propose one tool per kind with that evidence. Assign each rule to one tool.
 
 A repository with several languages gets this choice once per language.
 
 ## Replacing a slow tool
 
-A tool written in an interpreted language often has a native successor that is ten to a hundred times faster. That changes more than the minutes: a linter that takes a second runs on the whole repo in every change, in the hook and after each edit of an agent, and needs no diff scope, no cache and no job of its own. Even when it is not the job that holds the verdict today, it may be the one tomorrow, once the tests follow the diff.
-
-The same goes for the tools around the checks. A package manager or a test runner often sits on the critical path itself, so there the minutes do change.
-
-Known candidates, to be looked up again before use:
+Use these candidates as starting points. Check current availability and compatibility before measuring them:
 
 | In place of | Look at |
 |---|---|
 | ESLint, Prettier | oxlint with oxfmt, or Biome |
 | `tsc` before TypeScript 7 | TypeScript 7, the native compiler |
-| ESLint import and boundary plugins | [stratum](https://github.com/PetukhovArt/stratum), by the author of this skill, or another [architecture checker](architecture.md) |
+| ESLint import and boundary plugins | [stratum](https://github.com/PetukhovArt/stratum), by the author of this skill, or another architecture checker |
 | flake8, pylint, isort, black | ruff |
 | mypy, pyright | ty, pyrefly |
 | PHP_CodeSniffer, PHP CS Fixer | mago |
@@ -55,9 +50,9 @@ For a tool with rules follow the six steps. For the others the first two become 
 1. **Sort the rules that are on**, from the resolved config and not from the file, into four piles: the new tool has it; formatting, which goes to a formatter or away; nobody needs it; and **lost**. Use the migration command of the new tool when it has one, and read what it skipped.
 2. **Look at the lost pile rule by rule.** How often did it fire in the repo, does another tool of the project cover it (type checker, architecture checker), can the new one load it as a plugin. A framework's templates are the usual gap.
 3. **Measure both on the same files.** A tool that failed on its config also finishes in no time: check the number of files and rules it reports, and that its exclusions are the old ones. A migration can drop the exclusions and the settings of plugins.
-4. **Compare the findings.** Plant one violation for three rules that matter and see both tools catch it. New findings of the new tool are a separate change.
-5. **Choose**: replace it when the lost pile is empty or the user gives those rules up by name; keep both when a few rules matter, the new one in the fast lane and the old one in the full lane with only those rules on; leave the old one when what it alone does is the point of having it.
-6. **Remove the old one completely** in the same change: packages, plugins, configs, scripts, hook, editor settings, the CI step, and its suppression comments. Two linters for the same rules report twice and drift apart.
+4. **Compare the findings.** For up to three important rules shared by both tools, plant one violation per rule and verify that both catch it. Handle new findings separately.
+5. **Recommend an outcome.** Replace fully when all required behavior survives or the user explicitly retires each lost rule. Split coverage when the old tool still enforces a few unique rules. Keep the old tool alone when its unique behavior is essential and splitting brings no benefit.
+6. **After plan approval, apply that outcome.** For full replacement, remove the old packages, plugins, configs, scripts, hook, editor settings, CI step and obsolete suppressions in the migration. For split coverage, run the new tool on changes and keep the old one for its unique rules in the full lane or existing pipeline. Verify both sets with planted violations. For retention, leave the original setup in place.
 
 Show the user one line per tool: old time, new time, what is kept, what is lost by name, and what it does to the wait for a change. When that is nothing, say so.
 
@@ -73,9 +68,26 @@ Ask the installed tool in this order and take the first yes:
 
 The last one needs nothing from the tool, so any project can follow the diff at least by component. A command that needs a map from files to components goes into a small project script.
 
-**Old violations.** Without a baseline or a diff mode, a tool can still judge only added lines: a filter takes its output and the diff and keeps the findings on those lines. A pipe hides the exit code of the first command, so check that a crash of the tool still turns the lane red.
+**Old violations.** Apply the no-new-debt rule below to each check with legacy findings.
 
 Two traps of "affected" commands: some return a special exit code when nothing is affected, which must count as green, and some treat everything or nothing as changed in a clone too shallow to hold the base.
+
+## Review work
+
+Read review threads on up to 30 recent merged changes. Group all themes repeated on at least three distinct changes. This threshold filters out one-off comments and repeated replies on the same change. Count each theme once per change. For each theme give examples, affected changes, and coverage:
+
+- Deterministic: map to an existing executable rule or propose one in CI.
+- Contextual: show the decision a reviewer still owns. Propose a focused AI review prompt or project agent instruction with an example. Edit only with agreement.
+
+Report automated themes / all recurring themes before and after the setup. Count only proven rules that cover the theme. Give the number of changes sampled and any access gaps. With no denominator report unavailable.
+
+Where no tool enforces a selected invariant, implement the smallest project-native check after approval. Start with a violating fixture and a valid control. Prove the named failure, correct it, then wire the command into the applicable jobs and [Health card](health.md). Include location and remediation in failures. Verify a tool crash also fails the job.
+
+### No new debt
+
+For each blocking rule compare the head against its trusted base using the same tool, config and scope. Use a multiset of stable fingerprints (rule, path, symbol or normalized finding, with occurrence counts). Fail on any positive difference. Replacing one old finding with a different one fails even at equal totals.
+
+Prefer computing the base on each change so fixes automatically shrink the allowance after merge. For a stored baseline, use a trusted owner-approved update that only removes resolved findings after complete scans. Protect the file and update logic. On missing base, partial output or tool failure preserve the baseline and block comparison. Prove unchanged debt passes, a swap fails and removed debt cannot return. For a clean rule, keep the full gate.
 
 ## What a full set covers
 
@@ -108,21 +120,19 @@ A list to hold the project against, not a list to install.
 |---|---|
 | `name` | shown in the report; the sentinel uses it to repeat a red check |
 | `run` | the command, with `{files}` (changed files) or `{base}` (base commit) when it can follow the diff |
-| `all` | the command for the whole repo; required when `run` uses a placeholder |
+| `all` | whole-repo command, required when `run` uses a placeholder unless the check is `diffOnly` |
 | `when` | globs that trigger it: `billing/**`, `!**/*.md`. Without it any change does; only exclusions mean everything else |
-| `lanes` | `["full"]` for what a change need not wait for; both by default. `["fast"]` only with `report` or `diffOnly`: the full lane holds everything that blocks |
+| `lanes` | both by default. Use `["full"]` for checks outside the change verdict. Only `report` or `diffOnly` checks may use `["fast"]` alone |
 | `diffOnly` | it judges only what a change adds, so it has no `all`: needs `{base}` in `run` and `"lanes": ["fast"]`. Without a base it is red instead of green |
-| `perFile` | deleted files are ignored; also right for a tool that looks for additions, such as new clones. Without it a deleted file runs `all` |
-| `report` | never blocks |
+| `perFile` | ignore deletions for this check. Otherwise a matching deletion widens it to the whole repo, subject to `diffOnly` |
+| `report` | a failed command does not block directly. A missing diff base always blocks a diff-only check. Its metric can lower Health below a configured minimum |
 | `metric` | feeds the health score ([health.md](health.md)) |
 | `timeout` | seconds, 1800 by default |
 | `lock` | checks with the same word here run one after another: two builds that share an output folder, two suites that share a port |
 
-Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds ([where it comes from](targets.md#5-hold-what-was-reached)), `jobs` (checks at once, half the cores by default), `runAll` (globs that switch every check to the whole repo), `health` (`{ "min": 8 }` blocks below that score, `false` leaves the score out of the report), `credit` (the link under the report, `false` removes it), `sentinel`.
+Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds ([where it comes from](targets.md#5-hold-what-was-reached)), `jobs` (concurrent checks), `runAll`, `health`, `credit` (opt in with `true` to link the skill repository), `sentinel`.
 
-`runAll` holds lock files, tool and build configs, the pipeline files and `ci/**`.
-
-A check that judges only new lines (comments, added suppressions) has no whole-repo form: give it `diffOnly`. Do not stand in `HEAD~1` for a missing base: in a push of two commits the first one is never seen.
+Include lock files, tool and build configs, pipeline files and the selected runner folder in `runAll`. A matching change or deletion widens every check in the selected lane, even a `perFile` check. A `diffOnly` check still uses the real base. Substituting `HEAD~1` would miss earlier commits of a push.
 
 Commands run through the system shell from the project root, so write them to work on every OS the team uses.
 
@@ -130,4 +140,4 @@ Commands run through the system shell from the project root, so write them to wo
 
 Modules loaded by name at run time, files read at run time (tests that read documents or fixtures, so a document can break them), generated code, database migrations, environment files, assets, a test that starts a program. For each one, add a glob to `when` or `runAll`.
 
-The full lane shows what was missed. An **escape** is a check red in the full lane that was green or skipped in the fast lane of the change that broke it. After each escape, either widen a trigger or write down that the full lane is enough for it. More than one escape a week means the triggers are too narrow.
+The full lane shows what was missed. An **escape** is a check red in the full lane that was green or skipped in the fast lane of the change that broke it. During setup widen the trigger or record the agreed full-only coverage.

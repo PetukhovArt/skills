@@ -91,16 +91,21 @@ const pages = async (send, route, limit, { pick = page => page, keep = () => tru
 
 const seconds = (from, to) => (from && to ? Math.max(0, (Date.parse(to) - Date.parse(from)) / 1000) : null)
 
-const upsert = async (notes, body, { update, create }) => {
-  for (const note of notes.filter(item => item.body?.startsWith(MARKER)).reverse())
-    try {
-      await update(note.id)
-      return 'comment updated'
-    } catch (error) {
-      if (!/HTTP 40[134]/.test(error.message)) throw error
-    }
-  await create()
-  return 'comment created'
+const publisherOf = async (env, raw) => {
+  const id = env.HEALTH_PUBLISHER_ID || JSON.parse(await raw('GET', 'user')).id
+  if (!/^[1-9]\d*$/.test(String(id))) throw new Error('set HEALTH_PUBLISHER_ID to the numeric ID of the writing account')
+  return String(id)
+}
+
+const upsert = async (notes, body, { publisher, update, create, read }) => {
+  const owned = note => String((note.user ?? note.author)?.id) === publisher
+  const existing = notes.find(note => owned(note) && note.body?.startsWith(MARKER))
+  const written = existing ? await update(existing.id) : await create()
+  if (written?.id == null) throw new Error('comment verification failed: no ID returned')
+  const saved = await read(written.id)
+  if (!owned(saved) || saved.body?.trimEnd() !== body.trimEnd())
+    throw new Error('comment verification failed: check the publisher ID and saved report')
+  return existing ? 'comment updated' : 'comment created'
 }
 
 const uniqueByRef = items => [...new Map(items.map(item => [item.ref, item])).values()]
@@ -150,8 +155,8 @@ const github = (env, origin) => {
         canAdmin: Boolean(rights.admin),
       }
     },
-    runs: async ({ name, branch, change, limit = 30 }) => {
-      const query = new URLSearchParams({ ...(branch && { branch }), ...(change && { event: 'pull_request' }) })
+    runs: async ({ name, branch, change, event, limit = 30 }) => {
+      const query = new URLSearchParams({ ...(branch && { branch }), ...(event && { event }), ...(change && { event: 'pull_request' }) })
       const route = `actions/${name ? `workflows/${encodeURIComponent(name)}/` : ''}runs?${query}`
       const found = await pages(send, route, limit, { pick: page => page.workflow_runs })
       return found.map(run => ({
@@ -225,10 +230,15 @@ const github = (env, origin) => {
       const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {}
       const number = event.pull_request?.number
       if (!number) return 'not a pull request run, nothing to comment on'
+      const expected = event.pull_request.head?.sha
       const notes = await pages(send, `issues/${number}/comments`, 500)
+      if (expected && (await json('GET', `pulls/${number}`)).head.sha !== expected)
+        return 'stale pull request run, keeping the current card'
       return upsert(notes, body, {
-        update: id => send('PATCH', `issues/comments/${id}`, { body }),
-        create: () => send('POST', `issues/${number}/comments`, { body }),
+        publisher: await publisherOf(env, raw),
+        update: id => json('PATCH', `issues/comments/${id}`, { body }),
+        create: () => json('POST', `issues/${number}/comments`, { body }),
+        read: id => json('GET', `issues/comments/${id}`),
       })
     },
   }
@@ -273,9 +283,10 @@ const gitlab = (env, origin) => {
         canAdmin: level >= GITLAB_MAINTAINER,
       }
     },
-    runs: async ({ name, branch, change, limit = 30 }) => {
+    runs: async ({ name, branch, change, event, limit = 30 }) => {
       const query = new URLSearchParams({
         ...(branch && { ref: branch }),
+        ...(event && { source: event }),
         ...(change && { source: 'merge_request_event' }),
       })
       const keep = run => !name || Boolean(run.name?.startsWith(name))
@@ -295,7 +306,7 @@ const gitlab = (env, origin) => {
       const found = await pages(send, `pipelines/${run.id}/jobs?include_retried=true`, 1000)
       const latest = new Map()
       for (const job of [...found].sort((a, b) => a.id - b.id)) latest.set(job.name, job)
-      const retriedGreen = found.some(job => job.status === 'failed' && latest.get(job.name).status === 'success')
+      const failed = new Set(found.filter(job => job.status === 'failed').map(job => job.name))
       return [...latest.values()].map(job => ({
         id: job.id,
         name: job.name,
@@ -305,7 +316,7 @@ const gitlab = (env, origin) => {
         seconds: job.duration,
         finishedAt: job.finished_at,
         url: job.web_url,
-        retriedGreen,
+        retriedGreen: job.status === 'success' && failed.has(job.name),
       }))
     },
     steps: async job => sectionsOf(await send('GET', `jobs/${job.id}/trace`)),
@@ -362,10 +373,15 @@ const gitlab = (env, origin) => {
     upsertComment: async body => {
       const number = env.CI_MERGE_REQUEST_IID
       if (!number) return 'not a merge request pipeline, nothing to comment on'
+      const expected = env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA || env.CI_COMMIT_SHA
       const notes = await pages(send, `merge_requests/${number}/notes`, 500)
+      if (expected && (await json('GET', `merge_requests/${number}`)).sha !== expected)
+        return 'stale merge request pipeline, keeping the current card'
       return upsert(notes, body, {
-        update: id => send('PUT', `merge_requests/${number}/notes/${id}`, { body }),
-        create: () => send('POST', `merge_requests/${number}/notes`, { body }),
+        publisher: await publisherOf(env, raw),
+        update: id => json('PUT', `merge_requests/${number}/notes/${id}`, { body }),
+        create: () => json('POST', `merge_requests/${number}/notes`, { body }),
+        read: id => json('GET', `merge_requests/${number}/notes/${id}`),
       })
     },
   }
@@ -380,9 +396,20 @@ export const openForge = (env = process.env, cwd = process.cwd()) => {
 }
 
 const comment = async file => {
-  const body = readFileSync(file, 'utf8')
+  let body
+  try {
+    body = readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    body = `${MARKER}\n### Health unavailable\n\nThe job produced no report. Check setup and artifact delivery.`
+  }
   if (!body.startsWith(MARKER)) throw new Error(`${file} is not a lane report`)
-  console.log(await openForge().upsertComment(body.slice(0, MAX_COMMENT)))
+  const forge = openForge()
+  const { CI_PIPELINE_URL, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env
+  const url = forge.kind === 'gitlab' ? CI_PIPELINE_URL
+    : GITHUB_RUN_ID && `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
+  if (url) body = body.replace(MARKER, `${MARKER}\n[CI run](${url})`)
+  console.log(await forge.upsertComment(body.slice(0, MAX_COMMENT)))
 }
 
 const firstWorked = async (forge, runs) => {
@@ -416,7 +443,10 @@ const green = async sha => {
 if (isEntry(import.meta.url)) {
   const [command, value] = process.argv.slice(2)
   if (command === 'comment' && value)
-    await comment(value).catch(error => console.warn(`forge: no comment posted: ${error.message}`))
+    await comment(value).catch(error => {
+      console.error(`forge: publication failed: ${error.message}`)
+      process.exitCode = 1
+    })
   else if (command === 'green' && value)
     await green(value).catch(error => {
       console.warn(`forge: ${error.message}`)
@@ -425,7 +455,11 @@ if (isEntry(import.meta.url)) {
   else {
     const help = command === '--help'
     const usage = [
-      'forge.mjs comment <file.md>   create or update the comment of this pull or merge request',
+      'forge.mjs comment <file.md>   publish and verify the Health card of this pull or merge request',
+      '  Reads the report as data. A missing file publishes Health unavailable.',
+      '  Uses GITHUB_TOKEN or GH_TOKEN, GITLAB_TOKEN, otherwise authenticated gh or glab.',
+      '  Set HEALTH_PUBLISHER_ID for app tokens. Otherwise reads the authenticated user ID.',
+      '  Exit 0: created, updated, or skipped (stale head or no request). Exit 1: publication failed.',
       `forge.mjs green <sha>         exit 0 when the last full lane that ran its checks on this commit is green and under ${GREEN_LASTS_HOURS} hours old`,
     ]
     console[help ? 'log' : 'error'](usage.join('\n'))

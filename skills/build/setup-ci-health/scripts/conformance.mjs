@@ -11,7 +11,9 @@ const HELP = `Checks that a lane runner written in another language decides the 
 
 node conformance.mjs --runner "<command>" [--only <text>]
 
-  --runner  how the runner is started, for example "python ci/lanes.py"
+  --runner  executable and arguments, for example "python ci/lanes.py"
+            quote a path containing spaces inside the command, or pass it as --arg
+  --arg     one literal argument (repeatable), e.g. --runner python --arg "ci tools/lanes.py"
   --only    only the cases whose name contains this text
 
 Each case builds a small git repository in the temp folder and calls the runner there.
@@ -83,9 +85,9 @@ const lanes = (place, { checks = CHECKS, config = {}, args = [], extra = {} } = 
   rmSync(join(root, 'ran.log'), { force: true })
   rmSync(join(root, 'reports'), { recursive: true, force: true })
   write(root, { 'lanes.json': { trunk: 'main', runAll: ['lock.json'], health: false, checks, ...config } })
-  const command = [runner, '--config lanes.json', ...args].join(' ')
+  const [command, ...prefix] = runner
   return new Promise(done =>
-    execFile(command, { cwd: root, env: env(extra), shell: true, windowsHide: true, timeout: 60_000 }, (error, stdout, stderr) => {
+    execFile(command, [...prefix, '--config', 'lanes.json', ...args], { cwd: root, env: env(extra), windowsHide: true, timeout: 60_000 }, (error, stdout, stderr) => {
       const read = (file, fallback) => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : fallback)
       place.output = stdout + stderr
       const ran = read('ran.log', '').split('\n').filter(Boolean).map(line => JSON.parse(line))
@@ -315,14 +317,13 @@ const CASES = {
 
 const main = async () => {
   const { values } = parseArgs({
-    options: { runner: { type: 'string' }, only: { type: 'string', default: '' }, help: { type: 'boolean' } },
+    options: { runner: { type: 'string' }, arg: { type: 'string', multiple: true }, only: { type: 'string', default: '' }, help: { type: 'boolean' } },
   })
   if (values.help) return console.log(HELP)
   if (!values.runner) throw Object.assign(new Error('--runner is missing'), { usage: true })
-  const runner = values.runner
-    .split(' ')
-    .map(part => (/[\\/.]/.test(part) && existsSync(part) ? `"${resolve(part)}"` : part))
-    .join(' ')
+  const parts = existsSync(values.runner) ? [values.runner] : [...values.runner.matchAll(/"([^"]*)"|'([^']*)'|([^\s"']+)/g)]
+    .map(([, double, single, plain]) => double ?? single ?? plain)
+  const runner = [...parts, ...(values.arg ?? [])].map(part => existsSync(part) ? resolve(part) : part)
   const home = mkdtempSync(join(tmpdir(), 'lanes-conformance-'))
   const waiting = Object.entries(CASES).filter(([name]) => name.includes(values.only))
   const total = waiting.length

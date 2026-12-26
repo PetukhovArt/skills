@@ -14,6 +14,7 @@ node stats.mjs --trunk <branch> [options]
   --out <file>        save the numbers as JSON, for a later --against
   --against <file>    show the change since that file
   --workflow <name>   one workflow file (GitHub) or pipeline name (GitLab)
+  --job <name>        required job for verdict timing (repeat for more). Runner cost includes all jobs.
   --last <n>          commits to read, 100 by default, fewer when each starts many workflows
   --since, --until    ISO dates that bound the window
 
@@ -92,12 +93,8 @@ const holderOf = jobs =>
 export const redSpells = runs => {
   const hours = []
   const redSince = new Map()
-  const shasOf = new Map()
-  for (const { workflow, sha } of runs) shasOf.set(workflow, (shasOf.get(workflow) ?? new Set()).add(sha))
-  const singleCommitName = workflow => typeof workflow === 'string' && shasOf.get(workflow).size === 1
-  const lineOf = ({ workflow, event }) => singleCommitName(workflow) ? `event:${event}` : `workflow:${workflow}`
   for (const run of [...runs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    const line = lineOf(run)
+    const line = JSON.stringify([run.event, run.workflow])
     const at = Date.parse(run.createdAt)
     if (run.state === 'red' && !redSince.has(line)) redSince.set(line, at)
     if (run.state !== 'green' || !redSince.has(line)) continue
@@ -107,21 +104,26 @@ export const redSpells = runs => {
   return { hours, openSince: [...redSince.values()].sort((a, b) => a - b).map(since => new Date(since).toISOString()) }
 }
 
-export const toVerdicts = commits => {
+export const toVerdicts = (commits, required = []) => {
   return commits
     .map(runs => {
       const jobs = runs.flatMap(run => run.jobs).filter(job => job.finishedAt && job.state !== 'skipped')
-      const started = Math.min(...runs.map(run => Date.parse(run.createdAt)))
-      const last = [...jobs].sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0]
-      const reran = runs.some(run => run.reran) || jobs.some(job => job.retriedGreen)
+      const isRequired = job => required.length ? required.includes(job.name) : job.blocking !== false
+      const gates = jobs.filter(isRequired)
+      const complete = gates.length && required.every(name => gates.some(job => job.name === name))
+      const sources = runs.filter(run => run.jobs.some(job => gates.includes(job)))
+      const started = Math.min(...(sources.length ? sources : runs).map(run => Date.parse(run.createdAt)))
+      const last = complete && [...gates].sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0]
+      const reran = sources.some(run => run.reran) || gates.some(job => job.retriedGreen)
       return {
         createdAt: new Date(started).toISOString(),
         green: runs.every(run => run.state === 'green'),
         reran,
         seconds: last && !reran ? (Date.parse(last.finishedAt) - started) / 1000 : null,
-        queued: jobs.length ? Math.max(...jobs.map(job => job.queued ?? 0)) : null,
+        queued: complete ? Math.max(...gates.map(job => job.queued ?? 0)) : null,
         runnerSeconds: sum(jobs.map(job => job.seconds)),
-        holder: last && holderOf(jobs).name,
+        holder: last ? holderOf(gates).name : null,
+        gates,
         jobs,
       }
     })
@@ -156,6 +158,7 @@ export const mergeFlow = (merges, { since, until } = {}, now = Date.now()) => {
   const recent = merges.filter(({ mergedAt }) => Date.parse(mergedAt) >= start && Date.parse(mergedAt) <= end)
   const days = Math.max(1, (end - start) / DAY_MS)
   return {
+    window: { from: new Date(start).toISOString(), until: new Date(end).toISOString() },
     perDay: recent.length / ((days * 5) / 7),
     openHours: median(recent.map(change => (Date.parse(change.mergedAt) - Date.parse(change.openedAt)) / HOUR_MS)),
   }
@@ -216,8 +219,8 @@ const ROWS = [
   ['Rerun before the verdict (flake signal)', 'rerunShare', percent],
   ['Red runs on the trunk', 'trunkRedShare', percent],
   ['Hours from a red trunk run to the next green one, median', 'trunkRedHours', decimal],
-  ['Merges per working day, last 28 days', 'mergesPerDay', decimal],
-  ['Hours a change stays open, last 28 days, median', 'openHours', decimal],
+  ['Merges per working day', 'mergesPerDay', decimal],
+  ['Hours a change stays open, median', 'openHours', decimal],
 ]
 
 const shift = (before, after) => {
@@ -248,10 +251,15 @@ const warnings = (now, before) => [
     : []),
 ]
 
+const mergeSpan = ({ mergeWindow }) =>
+  mergeWindow ? `${mergeWindow.from} to ${mergeWindow.until}` : 'unknown in this baseline'
+
 const summaryTable = (now, before) =>
   before
     ? [
         `Before: ${span(before.window)}. After: ${span(now.window)}.`,
+        '',
+        `Merge windows (UTC). Before: ${mergeSpan(before.window)}. After: ${mergeSpan(now.window)}.`,
         '',
         '| | Before | After | Change |',
         '|---|---|---|---|',
@@ -262,6 +270,8 @@ const summaryTable = (now, before) =>
       ]
     : [
         `${span(now.window)}.`,
+        '',
+        `Merge window (UTC): ${mergeSpan(now.window)}.`,
         '',
         '| | Value |',
         '|---|---|',
@@ -327,7 +337,7 @@ const typicalPath = async (forge, verdicts) => {
   const recent = timed.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, RECENT)
   const distance = verdict => Math.abs(verdict.seconds - middle)
   const typical = recent.reduce((best, verdict) => (distance(verdict) < distance(best) ? verdict : best))
-  const path = criticalPath(typical.jobs)
+  const path = criticalPath(typical.gates)
   const jobs = await inParallel(path, async job => {
     const before = path[path.indexOf(job) - 1]
     const freeAt = Date.parse(before ? before.finishedAt : typical.createdAt)
@@ -343,7 +353,7 @@ const typicalPath = async (forge, verdicts) => {
   return { createdAt: typical.createdAt, green: typical.green, seconds: typical.seconds, jobs }
 }
 
-const collect = async ({ trunk, workflow: name, limit, since, until }) => {
+const collect = async ({ trunk, workflow: name, required, limit, since, until }) => {
   const forge = openForge()
   const inWindow = run => (!since || run.createdAt >= since) && (!until || run.createdAt < until)
   const [changeRuns, trunkRuns, merges] = await Promise.all([
@@ -354,13 +364,14 @@ const collect = async ({ trunk, workflow: name, limit, since, until }) => {
   const verdictsOf = async found => {
     const commits = pickCommits(found.filter(inWindow), limit, found.length < MAX_LISTED)
     const jobs = new Map(await inParallel(commits.flat(), async run => [run.id, await forge.jobs(run)]))
-    return toVerdicts(commits.map(runs => runs.map(run => ({ ...run, jobs: jobs.get(run.id) }))))
+    return toVerdicts(commits.map(runs => runs.map(run => ({ ...run, jobs: jobs.get(run.id) }))), required)
   }
   const onChanges = await verdictsOf(changeRuns)
   const verdicts = onChanges.length ? onChanges : await verdictsOf(trunkRuns.filter(run => run.event === 'push'))
   if (!verdicts.length) throw new Error('no finished runs on requests or on pushes to the trunk in this window')
   const dates = verdicts.map(verdict => verdict.createdAt).sort()
-  const settled = trunkRuns.filter(inWindow).filter(run => ['green', 'red'].includes(run.state))
+  const settled = trunkRuns.filter(inWindow).filter(run =>
+    ['green', 'red'].includes(run.state) && ['push', 'schedule'].includes(run.event))
   const flow = mergeFlow(merges, { since, until })
   const spells = redSpells(settled)
   const greens = verdicts.filter(verdict => verdict.green)
@@ -370,6 +381,8 @@ const collect = async ({ trunk, workflow: name, limit, since, until }) => {
     repo: forge.repo,
     window: {
       source: onChanges.length ? 'changes' : 'pushes',
+      mergeWindow: flow.window,
+      required,
       verdicts: verdicts.length,
       green: greens.length,
       timed: waits.filter(wait => !missing(wait)).length,
@@ -401,6 +414,7 @@ const main = async () => {
     options: {
       trunk: { type: 'string' },
       workflow: { type: 'string' },
+      job: { type: 'string', multiple: true },
       last: { type: 'string', default: '100' },
       since: { type: 'string' },
       until: { type: 'string' },
@@ -414,7 +428,7 @@ const main = async () => {
   const { trunk, workflow, since, until } = values
   if (!(Number(values.last) >= 1)) throw new Error('--last is a number of commits, 1 or more')
   const before = values.against && JSON.parse(readFileSync(values.against, 'utf8'))
-  const stats = await collect({ trunk, workflow, since, until, limit: Number(values.last) })
+  const stats = await collect({ trunk, workflow, required: values.job, since, until, limit: Number(values.last) })
   console.log(render(stats, before))
   if (!values.out) return
   mkdirSync(dirname(values.out), { recursive: true })

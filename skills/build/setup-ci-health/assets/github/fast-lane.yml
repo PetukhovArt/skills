@@ -55,4 +55,5 @@ jobs:
       - run: node ci/forge.mjs comment reports/lanes.md
         continue-on-error: true
         env:
+          HEALTH_PUBLISHER_ID: ${{ vars.HEALTH_PUBLISHER_ID }}
           GITHUB_TOKEN: ${{ github.token }}

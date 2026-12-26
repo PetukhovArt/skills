@@ -1,5 +1,5 @@
 interface:
   display_name: "Setup CI Health"
-  short_description: "Finds how fast CI could be, then builds a fast lane and a full lane an agent keeps green"
+  short_description: "Set up faster CI, Health cards and a branch monitor"
 policy:
   allow_implicit_invocation: false
