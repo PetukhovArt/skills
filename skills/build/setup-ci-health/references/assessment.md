@@ -28,6 +28,8 @@ Make one row per check with what it catches, where it runs, [how it follows the 
 
 Use ten seconds as an initial cutoff to limit replacement trials to material savings. Lower it when the whole budget is short. Go over **every tool**, not only the checks: package manager, test runner, compiler and type checker, bundler, linters, formatters, import checker, container build, caches, and those that run only in a hook or an editor. Write down each one with its time. For one that sits on the critical path, takes over 10 s on the whole repo, or was cut down to a few files or moved out of CI because it is slow, look for a [faster replacement](checks.md#replacing-a-slow-tool) and measure both on this repo.
 
+Audit [test cost and behavior](test-deslop.md) across the repository. Separate expensive setup from redundant coverage. Record findings even when no cleanup is warranted.
+
 If the user has a `determinism-discovery` report, reuse its findings and fill the gaps below.
 
 Hold the rows against [what a full set covers](checks.md#what-a-full-set-covers) and mark each kind present, missing or not needed here. For a missing kind worth having, [choose a tool](checks.md#choosing-a-tool) and try it; for architecture start from the [candidates by language](architecture.md). Map written rules and [recurring review themes](checks.md#review-work) to existing checks, proposed rules or review guidance.
@@ -50,6 +52,7 @@ Recommend parts before the interview. Adjust these starting points with evidence
 | Merge queue | the [queue capacity and failure history](merge-flow.md#the-queue-decision) justify it | leave the queue unchanged |
 | Loss taken out of the critical path | the floor is well below today's wait | hold today's number |
 | Replacing a slow tool | step 3 measured a faster one that covers what the team needs | the old tool stays, and the report says what holds it |
+| Test cleanup | the audit identified a supported change and its proof | keep the existing cases and report gaps |
 | New checks | step 3 found a missing kind or a rule without a check | nothing |
 | Release gate | a release can publish while the checks on its commit are red | nothing |
 

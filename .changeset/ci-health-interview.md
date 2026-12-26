@@ -9,3 +9,5 @@ Set up a project-specific Health card on every change, prevent new debt and auto
 Keep verdicts consistent across CI and Health, isolate incidents by trigger and workflow, verify the publisher identity and exclude optional jobs from verdict timing.
 
 Use the selected jobs for Sentinel decisions even when optional jobs fail. Protect common test paths during repair, require a valid brief and report the actual merge window. Make attribution opt-in.
+
+Audit existing tests for cost, duplication and false guarantees during CI setup. Require explicit approval and evidence that the remaining suite still catches the relevant failures before removing cases.

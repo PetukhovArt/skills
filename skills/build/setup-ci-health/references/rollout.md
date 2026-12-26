@@ -30,7 +30,7 @@ Follow the project's commit and review rules, one change per slice. Use only the
 4. **Protection.** Assign the agreed code owners for pipeline files, the runner folder and check configs.
 5. **Sentinel.** When selected, [install and prove the chosen integration](sentinel-setup.md).
 6. **Tool changes.** Apply the [chosen outcome for each tool](checks.md#replacing-a-slow-tool) separately.
-7. **Quality.** Implement [new rules and shrinking baselines](checks.md#review-work), agreed review guidance and [one Health card per request](health.md).
+7. **Quality.** Verify [approved test cleanup](test-deslop.md#agree-and-prove) separately from lane changes. Implement [new rules and shrinking baselines](checks.md#review-work), agreed review guidance and [one Health card per request](health.md).
 8. **Speed.** While above target, address the largest [critical-path loss](speed.md) first. Use the [timing comparison](#timing-comparison) for each change.
 
 Update the saved plan after each slice. On a pause or stop, report the last completed slice and what remains. Prove the changes on scratch refs before handoff. Record any protected rollout steps still pending.

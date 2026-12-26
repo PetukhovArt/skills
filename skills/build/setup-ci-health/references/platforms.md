@@ -12,6 +12,7 @@
 
 For an existing pipeline, prefer its own jobs and include [Health](health.md), [no new debt](checks.md#no-new-debt) and any selected [Sentinel setup](sentinel-setup.md) in the plan. Save a table beside the measurements giving the file, edit, expected effect and proof for each change. Show the plan and wait for explicit approval. Then make one change per edit and record its evidence.
 
+- Apply only the [approved test changes](test-deslop.md#agree-and-prove) in a separate edit. Verify the whole batch before keeping it.
 - Add each new check to an existing job. Plant a violation in a scratch branch, see the named failure and restore green.
 - For a tool change, verify the agreed rule coverage and compare times on the same files.
 - For a [release gate](#a-release-waits-for-the-checks), test the dependency without publishing.

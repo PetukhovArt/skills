@@ -13,9 +13,9 @@ disable-model-invocation: true
 
 Deliver one verified CI setup for the agreed scope. Use the [handoff](assets/report.md) as the plan and evidence record. Keep it outside the repo unless the team has a place for it. Track each change, approvals, proof, gaps and resumption steps there. The team owns ongoing operation. Keep Sentinel as a selectable part of this setup so it shares the same branch rules, checks and handoff. Include the Health card in every pipeline rollout. If the user declines a required change, leave it pending and keep the existing pipeline intact.
 
-**Route by the user's request before discovery.** For Sentinel alone on existing CI, check only the access its integration needs. Follow [Sentinel setup](references/sentinel-setup.md), use the [interview rules](#5-ask) for open decisions and finish with the same handoff. Skip timing, Health and lane changes. Otherwise start below.
+**Route by the user's request before discovery.** For Sentinel alone on existing CI, check only the access its integration needs. Follow [Sentinel setup](references/sentinel-setup.md), use the [interview rules](#5-ask) for open decisions and finish with the same handoff. Skip timing, test cleanup, Health and lane changes. Otherwise start below.
 
-Run commands from the project root. `<skill>` is the folder containing this file. The bundled scripts need Node 20+ and no packages. Local Node availability and the CI runner language are separate decisions.
+Run commands from the project root. `<skill>` is the directory of the invoked `SKILL.md`. Resolve it once from the active installation. Verify that `references/test-deslop.md` and `scripts/preflight.mjs` exist there before using the bundle. Never mix files from different installations. The bundled scripts need Node 20+ and no packages. Local Node availability and the CI runner language are separate decisions.
 
 ## 1. Check access
 
@@ -33,6 +33,8 @@ Use [preflight](scripts/preflight.mjs) to check access. On a self-hosted forge s
 
 Follow [measurement, mapping and recommendations](references/assessment.md). Use [stats.mjs](scripts/stats.mjs) where available and keep its baseline intact. Match the product's regressions, standards and recurring review work to [checks](references/checks.md), [architecture tools](references/architecture.md) and [Health metrics](references/health.md). Set [targets](references/targets.md) using the evidence available. Check [merge flow](references/merge-flow.md) only where it changes the plan.
 
+Always [audit the existing test suite](references/test-deslop.md) during pipeline assessment, even for fast CI and targeted edits. Record cost, unique protection and any gaps before recommending changes.
+
 ## 5. Ask
 
 The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Wait for an explicit answer. Use the [interview format and example](assets/interview.md) when a choice is open. Handle clarification before advancing.
@@ -42,6 +44,7 @@ Possible branches to explore individually, only when in scope:
 - What may leave the wait for a change: builds, other operating systems, benchmarks, end-to-end tests. The price is that a break is found after the merge.
 - For a release from the trunk, recommend waiting for checks on that commit. Explain the risk of publishing immediately.
 - [Sentinel setup](references/sentinel-setup.md) including trigger, host, authority and escalation.
+- Which specific test changes to approve, if any. Present the evidence first. Ask separately about preventing future duplicates.
 - [Health](references/health.md) metrics, custom rules and optional presentation. Also confirm any proposed changes to AI review or agent instructions.
 - If CI lacks Node, choose between a [port in a language the team uses](references/porting.md#choosing-the-language) and [adding Node](references/platforms.md#a-project-without-node). Check which selected features the port can support before recommending it.
 - A slow tool: replace it and remove it from the repo, keep it in the full lane for the few rules the new one lacks, or leave it. Give both times and name the rules that would go.
@@ -64,6 +67,6 @@ Finish after applicable scratch probes. For speed changes include a [timing comp
 ## Rules that hold in every step
 
 - **Fail closed.** Widen checks when the diff is unreliable. Fail on invalid configs, crashed blocking checks and missing bases for `diffOnly`.
-- **A speed-up keeps its checks.** Whatever leaves the fast lane runs in the full lane.
+- **Preserve behavior.** Checks deferred from the fast lane run in the full lane. Only retire redundant cases through [approved cleanup with proof](references/test-deslop.md#agree-and-prove).
 - **One command everywhere.** Use the selected runner command for the same lane locally and in CI. Where the runtime is unavailable, use the project's native checks and verify the lane in CI.
 - **Checks are fixed in code.** Suppressions, baselines and check configs change only with an owner's approval.
