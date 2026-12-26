@@ -16,7 +16,7 @@ node sentinel.mjs [options]
 
   --inspect           read only, no lane config or issue. Print JSON for one trigger:
                       --branch <ref> --event push|schedule --job <name> [--job ...]
-                      --workflow <file or pipeline prefix> (optional on GitLab)
+                      --workflow <file or exact pipeline name> (optional on GitLab)
                       [--since <ISO timestamp of last due window>]
   --dry-run           print the decision, change nothing
   --every <minutes>   repeat instead of one round
@@ -38,6 +38,7 @@ const DEFAULTS = {
   mode: 'notify',
   branches: null,
   requiredJobs: [],
+  event: null,
   label: 'ci-sentinel',
   setup: '',
   runner: '',
@@ -55,12 +56,16 @@ const log = line => console.log(`[${new Date().toISOString()}] ${line}`)
 const short = sha => sha.slice(0, 8)
 const attemptMark = sha => `<!-- sentinel:attempt ${sha} -->`
 const seenMark = sha => `<!-- sentinel:seen ${sha} -->`
-const issueTitle = branch => `Full lane is red on ${branch}`
+const issueTitle = (branch, workflow, event, jobs) =>
+  `Full lane is red on ${branch} (${workflow}, ${event}${jobs.length ? ', ' + [...jobs].sort().join(', ') : ''})`
 
 export const settingsOf = config => {
   const settings = { ...DEFAULTS, ...config.sentinel }
   const unknown = Object.keys(settings).filter(key => !(key in DEFAULTS))
-  if (unknown.length) throw new Error(`unknown sentinel key: ${unknown.join(', ')}`)
+  if (unknown.length) throw new Error(`unknown sentinel key: ${unknown.join(', ')}. Valid keys: ${Object.keys(DEFAULTS).join(', ')}`)
+  if (settings.event !== null && !['push', 'schedule'].includes(settings.event))
+    throw new Error('sentinel.event must be push or schedule')
+  if (typeof settings.mention !== 'boolean') throw new Error('sentinel.mention must be true or false')
   if (!Array.isArray(settings.requiredJobs) || settings.requiredJobs.some(name => typeof name !== 'string' || !name.trim()))
     throw new Error('sentinel.requiredJobs must list job names')
   if (!MODES.includes(settings.mode)) throw new Error(`sentinel.mode is ${MODES.join(', ')}`)
@@ -406,15 +411,18 @@ const inspect = async ({ branch, workflow, event, job, since }) => {
   if (forge.kind === 'github' && !workflow) throw new Error('--workflow is required on GitHub')
   if (since !== undefined && !Number.isFinite(Date.parse(since))) throw new Error('invalid --since date')
   const runs = await forge.runs({ branch, name: workflow, event })
-  const run = runs.find(item => item.event === event)
+  const run = runs.find(item => item.event === event && (forge.kind !== 'gitlab' || !workflow || item.workflow === workflow))
   if (since && !(Date.parse(run?.createdAt) >= Date.parse(since)))
     return { status: 'overdue', since, lastRun: run, missing: job }
   return requiredVerdict(forge, run, job)
 }
 
 const watchBranch = async ({ forge, root, configFile, branch, config, settings, dryRun }) => {
-  const runs = (await forge.runs({ name: config.fullLane, branch, limit: 30 }))
-    .filter(run => ['push', 'schedule', 'workflow_dispatch', 'web', 'api'].includes(run.event))
+  const candidates = await forge.runs({ name: config.fullLane, branch, event: settings.event, limit: 30 })
+  const eligible = candidates.filter(run => ['push', 'schedule'].includes(run.event)
+    && (forge.kind !== 'gitlab' || run.workflow === config.fullLane))
+  const event = settings.event ?? eligible[0]?.event
+  const runs = eligible.filter(run => run.event === event)
   const latest = runs[0]
   if (!latest || !['green', 'red'].includes(latest.state))
     return log(`${branch}: no current finished full lane`)
@@ -423,7 +431,7 @@ const watchBranch = async ({ forge, root, configFile, branch, config, settings, 
     if (result.missing.length || result.pending.length || result.status !== latest.state)
       throw new Error(`${branch}: check required jobs before repair or recovery: ${JSON.stringify(result)}`)
   }
-  const title = issueTitle(branch)
+  const title = issueTitle(branch, config.fullLane, event, settings.requiredJobs)
   let issue = await forge.openIssue(settings.label, title)
   const openFixes = latest?.state === 'red' ? await forge.openChanges(BRANCH_PREFIX, branch) : []
   const step = decide({ latest, issue, openFixes, settings })

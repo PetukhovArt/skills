@@ -3,6 +3,7 @@
 - [Choosing a tool](#choosing-a-tool)
 - [Replacing a slow tool](#replacing-a-slow-tool)
 - [How a check follows the diff](#how-a-check-follows-the-diff)
+- [Review work](#review-work) and [no new debt](#no-new-debt)
 - [What a full set covers](#what-a-full-set-covers)
 - [Writing lanes.json](#writing-lanesjson)
 - [What a dependency graph cannot see](#what-a-dependency-graph-cannot-see)
@@ -124,7 +125,7 @@ A list to hold the project against, not a list to install.
 | `lanes` | both by default. Use `["full"]` for checks outside the change verdict. Only `report` or `diffOnly` checks may use `["fast"]` alone |
 | `diffOnly` | it judges only what a change adds, so it has no `all`: needs `{base}` in `run` and `"lanes": ["fast"]`. Without a base it is red instead of green |
 | `perFile` | ignore deletions for this check. Otherwise a matching deletion widens it to the whole repo, subject to `diffOnly` |
-| `report` | a failed command does not block directly. Its metric can still lower health below a configured minimum |
+| `report` | a failed command does not block directly. A missing diff base always blocks a diff-only check. Its metric can lower Health below a configured minimum |
 | `metric` | feeds the health score ([health.md](health.md)) |
 | `timeout` | seconds, 1800 by default |
 | `lock` | checks with the same word here run one after another: two builds that share an output folder, two suites that share a port |

@@ -27,10 +27,14 @@ Start with two to four metrics. Each one answers "what will the author do about 
 
 ## Defining a metric
 
+Example for a project that limits checked-in snapshots to keep reviews small. This command lists tracked snapshot paths in Git on any runner.
+
 ```json
-{ "name": "clones", "run": "<clone detector>", "report": true,
-  "metric": { "number": "(\\d+) clones found", "good": 0, "bad": 10, "weight": 1 } }
+{ "name": "snapshot-count", "run": "git ls-files -- \"*.snap\"", "report": true,
+  "metric": { "count": "\\.snap$", "good": 0, "bad": 10, "weight": 1 } }
 ```
+
+With two lines, `ui/a.snap` and `ui/b.snap`, this metric alone costs two points. With all gates passing the card shows 8/10.
 
 - `number`: a pattern with one group, the value itself.
 - `count`: a pattern; the value is the number of output lines that match it.
@@ -42,7 +46,7 @@ Calibrate `good` and `bad` on the last 20 merged changes. Set `good` to what the
 
 Show score out of 10, verdict, check or metric, result, points lost and a link to the current pipeline. Explain zero from a failed gate. Mark unavailable results and skipped scope. If no valid report exists show Health unavailable. Optional additions include timing, coverage deltas, risk, drift, expanded details, native checks and resolvable discussions. The integrator chooses these independently.
 
-Use the forge API through its authenticated client (such as `gh api` or `glab api`) or [forge.mjs](../scripts/forge.mjs). On GitHub list issue comments for the PR, then create or update by comment ID. On GitLab list notes on the MR by project and IID, then create or update by note ID. Use a stable marker (`<!-- setup-ci-health -->`) and a dedicated publisher identity. Serialize by request and reject stale head results. Preserve unrelated comments. Verify the posted card by reading it back.
+Use the forge API through its authenticated client (such as `gh api` or `glab api`) or [forge.mjs](../scripts/forge.mjs). On GitHub list issue comments for the PR, then create or update by comment ID. On GitLab list notes on the MR by project and IID, then create or update by note ID. For the bundled publisher configure the trusted numeric `HEALTH_PUBLISHER_ID` for app tokens. With user tokens the adapter can read the signed-in user ID. Never derive the ID from the change or its report. Use a stable marker (`<!-- setup-ci-health -->`) and a dedicated publisher identity. Serialize by request and reject stale head results. Preserve unrelated comments. Verify the saved author and body by reading the card back. The bundled publisher prints created, updated or skipped on success. A nonzero exit means publication failed. Keep the error visible even when the publication job is advisory.
 
 Run the publisher even after failure. Keep credentials and publisher code outside untrusted execution. For forks or restricted branches, configure a trusted provider integration that verifies repository, request, SHA and artifact origin. Treat reports as untrusted data. If no safe writer is available, expose the same card in the request's native check summary where supported, retain the artifact and [hand off](sentinel-setup.md#handoff) missing permissions. An artifact alone leaves publication pending.
 

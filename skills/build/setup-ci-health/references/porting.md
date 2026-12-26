@@ -53,9 +53,9 @@ Preserve [Health scoring and the request card](health.md) in the port or a separ
 ## Proving it
 
 ```
-node <skill>/scripts/conformance.mjs --runner "python ci/lanes.py"
+node <skill>/scripts/conformance.mjs --runner python --arg "ci/lanes.py"
 ```
 
-Run from the project root on every supported OS, substituting the actual port command. The suite creates temporary repositories and compares checks, file arguments and exit codes. Then compare both runners' `--list` output on the last ten merged changes, supplementing missing history with representative scratch diffs.
+Use one `--arg` per argument to preserve spaces. Pass an executable directly without shell pipes. Run from the project root on every supported OS, substituting the actual port command. The suite creates temporary repositories and compares checks, file arguments and exit codes. Then compare both runners' `--list` output on the last ten merged changes, supplementing missing history with representative scratch diffs.
 
 Proceed only when all cases pass and both lists agree on each diff. Report any mismatch or unavailable test environment as a blocker. Repeat after changing the port.

@@ -179,12 +179,20 @@ test('a config that would check less than it says is refused', async () => {
   assert.equal(result.code, 2)
   assert.match(result.output, /unknown key "whn"/)
   assert.match(result.output, /"all" must hold the command for the whole repo/)
+  for (const [flags, min] of [[{ report: 'false' }, 8], [{ perFile: 1 }, 8], [{}, 11], [{}, -1]]) {
+    write(root, { 'ci/lanes.json': { trunk: 'main', health: { min }, checks: [{ name: 'lint', run: 'node -v', ...flags }] } })
+    const invalid = await run(root, 'lanes.mjs', [])
+    assert.equal(invalid.code, 2, invalid.output)
+  }
 })
 
 test('the bundled runner passes the conformance suite that a port has to pass', async () => {
   const { root } = project({ 'a.txt': '1' })
   const { code, output } = await run(root, 'conformance.mjs', ['--runner', 'node ci/lanes.mjs'])
   assert.equal(code, 0, output)
+  cpSync(join(root, 'ci'), join(root, 'tool chain'), { recursive: true })
+  const spaced = await run(root, 'conformance.mjs', ['--runner', 'node "tool chain/lanes.mjs"', '--only', 'red check'])
+  assert.equal(spaced.code, 0, spaced.output)
   const blind = await run(root, 'conformance.mjs', ['--runner', 'node -e 0', '--only', 'red check'])
   assert.equal(blind.code, 1, blind.output)
 })
@@ -215,6 +223,14 @@ test('a lane never goes green because it was started or configured in an unusual
     const result = await run(root, 'lanes.mjs', ['--lane', 'full'])
     assert.equal(result.code, 1, result.output)
     assert.match(result.output, /LANES_LOW_HEALTH 0/)
+    assert.equal(report(root).passed, false)
+    assert.match(readFileSync(join(root, 'reports/lanes.md'), 'utf8'), /Failed.*\n[\s\S]*minimum.*8/)
+    const diff = { ...checks[0], lanes: ['fast'], diffOnly: true, run: 'node -v {base}' }
+    write(root, { 'ci/lanes.json': { trunk: 'no-base', checks: [diff] } })
+    const blocked = await run(root, 'lanes.mjs', [])
+    assert.equal(blocked.code, 1, blocked.output)
+    assert.equal(report(root).health, 0)
+    assert.match(blocked.output, /LANES_RED \["coverage"\]/)
   })
   await t.test('a metric that cannot give a number is refused', async () => {
     const checks = [{ name: 'clones', run: 'x', metric: { number: '\\d+ clones', good: 0, bad: 5, weight: 0 } }]
@@ -320,26 +336,36 @@ test('the comment is updated, or written anew when the old one belongs to anothe
     'reports/other.md': 'text of a stranger\n',
     'reports/event.json': { pull_request: { number: 1 } },
   })
-  const state = { comments: ['<!-- setup-ci-health -->\nold report'], edited: [] }
+  const state = { comments: ['<!-- setup-ci-health -->\nold report', '<!-- setup-ci-health -->\ncopy'], edited: [] }
   const forge = await fakeGithub(state)
   const env = { ...forge.env, GITHUB_EVENT_PATH: 'reports/event.json' }
   try {
-    await run(root, 'forge.mjs', ['comment', 'reports/other.md'], env)
-    assert.deepEqual([state.comments.length, state.edited.length], [1, 0])
-    await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
-    assert.deepEqual([state.comments.length, state.edited.length], [1, 1])
+    const invalid = await run(root, 'forge.mjs', ['comment', 'reports/other.md'], env)
+    assert.equal(invalid.code, 1)
+    assert.deepEqual([state.comments.length, state.edited.length], [2, 0])
+    const posted = await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
+    assert.equal(posted.code, 0, posted.output)
+    assert.deepEqual([state.comments.length, state.edited.length], [2, 1])
+    assert.match(state.comments[0], /new report/)
+    assert.match(state.comments[1], /copy/)
     const ci = { ...env, GITHUB_SERVER_URL: 'https://example.org', GITHUB_RUN_ID: '42' }
     await run(root, 'forge.mjs', ['comment', 'reports/missing.md'], ci)
     assert.match(state.edited.at(-1), /Health unavailable/)
     assert.match(state.edited.at(-1), /https:\/\/example.org\/me\/app\/actions\/runs\/42/)
     write(root, { 'reports/event.json': { pull_request: { number: 1, head: { sha: 'old' } } } })
     state.head = 'current'
-    await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], ci)
+    const stale = await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], ci)
+    assert.match(stale.output, /stale/)
     assert.equal(state.edited.length, 2)
     state.head = 'old'
     state.foreign = true
-    await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
-    assert.match(state.comments[1], /new report/)
+    const created = await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
+    assert.equal(created.code, 0, created.output)
+    assert.match(state.comments[2], /new report/)
+    state.corrupt = true
+    const corrupt = await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
+    assert.equal(corrupt.code, 1, corrupt.output)
+    assert.match(corrupt.output, /verification failed/)
   } finally {
     forge.close()
   }
@@ -376,7 +402,9 @@ test('a project without pull requests is measured on pushes to the trunk', async
 
 const fakeGithub = async state => {
   const job = { id: 7, name: 'full', status: 'completed', conclusion: 'failure', html_url: 'job' }
+  const note = (body, id) => ({ id, body, user: { id: id === 1 || (id === 0 && state.foreign) ? 42 : 7 } })
   const routes = [
+    ['GET', /^\/user$/, () => ({ id: 7 })],
     ['GET', /^\/repos\/me\/app$/, () => state.repo],
     ['GET', /^actions\/runs\?.*event=pull_request/, () => ({ workflow_runs: state.requests ?? [] })],
     ['GET', /^actions\/runs\?/, () => ({ workflow_runs: state.pushes })],
@@ -385,15 +413,24 @@ const fakeGithub = async state => {
     ['GET', /^actions\/jobs\/7\/logs/, () => state.log],
     ['GET', /^compare\//, () => ({ commits: [] })],
     ['GET', /^issues\?/, () => state.issues.filter(issue => issue.state === 'open')],
-    ['GET', /^issues\/1\/comments/, () => state.comments.map((body, id) => ({ id, body }))],
+    ['GET', /^issues\/1\/comments/, () => state.comments.map(note)],
     ['GET', /^pulls\/1$/, () => ({ head: { sha: state.head } })],
     ['GET', /^pulls\?/, (_, path) =>
       state.pulls
         .filter(pull => pull.base === new URLSearchParams(path.split('?')[1]).get('base'))
         .map(pull => ({ head: { ref: pull.head }, html_url: 'pull' }))],
     ['POST', /^issues$/, body => state.issues.push({ number: 1, state: 'open', html_url: 'issue', ...body }) && state.issues[0]],
-    ['POST', /^issues\/1\/comments/, body => state.comments.push(body.body) && {}],
-    ['PATCH', /^issues\/comments\/\d+$/, body => (state.foreign ? undefined : state.edited.push(body.body) && {})],
+    ['POST', /^issues\/1\/comments/, body => note(body.body, state.comments.push(body.body) - 1)],
+    ['GET', /^issues\/comments\/\d+$/, (_, path) => {
+      const id = Number(path.split('/').at(-1))
+      return note(state.corrupt ? 'wrong' : state.comments[id], id)
+    }],
+    ['PATCH', /^issues\/comments\/\d+$/, (body, path) => {
+      const id = Number(path.split('/').at(-1))
+      state.comments[id] = body.body
+      state.edited.push(body.body)
+      return note(body.body, id)
+    }],
     ['GET', /^actions\/runs\/\d+\/artifacts/, (_, path) => ({ total_count: state.artifactsOf?.[path.split('/')[2]] ?? 0 })],
     ['PATCH', /^issues\/1$/, body => Object.assign(state.issues[0], body)],
     ['POST', /^pulls$/, body => state.pulls.push(body) && { html_url: 'pull' }],
@@ -508,7 +545,7 @@ test('inspect checks the current branch run and required jobs without a lane con
   const state = {
     runs: [{ ...push, id: 3, event: 'pull_request' }, push],
     jobs: [{ name: 'lint', status: 'completed', conclusion: 'success' }],
-    issues: [], pulls: [],
+    issues: [], comments: [], pulls: [],
   }
   const forge = await fakeGithub(state)
   try {
@@ -533,6 +570,28 @@ test('inspect checks the current branch run and required jobs without a lane con
     state.jobs[1].conclusion = 'failure'
     assert.deepEqual((await inspect()).failed, ['tests'])
     assert.deepEqual([state.issues, state.pulls], [[], []])
+    const sentinel = { event: 'schedule', requiredJobs: ['tests'] }
+    write(root, { 'ci/lanes.json': {
+      trunk: 'main', fullLane: 'full-lane.yml', checks: [{ name: 'tests', run: 'node -v' }], sentinel,
+    } })
+    const watch = () => run(root, 'sentinel.mjs', [], forge.env)
+    state.jobs[1] = { ...state.jobs[1], id: 7 }
+    const scheduled = { ...push, id: 1, event: 'schedule', conclusion: 'failure', head_sha: 'abc12345' }
+    state.runs = [{ ...push, head_sha: 'abc12345' }, scheduled]
+    state.jobsOf = { 2: [{ ...state.jobs[1], conclusion: 'success' }] }
+    state.log = 'tests failed'
+    const first = await watch()
+    assert.equal(first.code, 0, first.output)
+    assert.equal(state.issues[0]?.state, 'open')
+    assert.match(state.issues[0].title, /schedule/)
+    state.runs = [state.runs[0]]
+    await watch()
+    assert.equal(state.issues[0].state, 'open')
+    scheduled.conclusion = 'success'
+    state.jobs[1].conclusion = 'success'
+    state.runs = [scheduled]
+    await watch()
+    assert.equal(state.issues[0].state, 'closed')
   } finally {
     forge.close()
   }
@@ -557,7 +616,11 @@ test('the sentinel reproduces, fixes, verifies and opens a change', async () => 
     await run(root, 'sentinel.mjs', [], forge.env)
     assert.equal(state.comments.length, comments)
 
-    state.runs = [finished(3, 'success'), ...state.runs]
+    state.runs.unshift({ ...finished(3, 'success'), event: 'schedule' })
+    const unrelated = await run(root, 'sentinel.mjs', [], forge.env)
+    assert.equal(unrelated.code, 0, unrelated.output)
+    assert.equal(state.issues[0].state, 'open')
+    state.runs.unshift(finished(4, 'success'))
     await run(root, 'sentinel.mjs', [], forge.env)
     assert.equal(state.issues[0].state, 'closed')
   } finally {
@@ -675,8 +738,19 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
     pipeline(2, 'Extended', 'failed', 'b'),
     pipeline(1, 'CI', 'success', 'b'),
   ]
-  const server = createServer((request, response) => {
+  const published = { id: 5, author: { id: 99 }, body: '<!-- setup-ci-health -->old' }
+  const server = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url, 'http://localhost')
+    if (pathname === '/user') return response.end(JSON.stringify({ id: 99 }))
+    if (pathname.endsWith('/notes')) return response.end(JSON.stringify([published]))
+    if (pathname.endsWith('/notes/5')) {
+      if (request.method === 'PUT') {
+        let data = ''
+        for await (const chunk of request) data += chunk
+        published.body = JSON.parse(data).body
+      }
+      return response.end(JSON.stringify(published))
+    }
     if (pathname.endsWith('/1009/jobs'))
       return response.end(JSON.stringify([{ id: 8, name: 'tests', status: 'failed' }, { id: 9, name: 'tests', status: 'success' }]))
     const page = Number(searchParams.get('page') ?? 1)
@@ -692,10 +766,21 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
       { ...env, CI_API_V4_URL: `http://127.0.0.1:${server.address().port}` })
     assert.equal(probe.code, 0, probe.output)
     assert.equal(JSON.parse(probe.output).status, 'green')
+    write(root, { 'reports/lanes.md': '<!-- setup-ci-health -->new' })
+    const publishedCard = await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], {
+      ...env, CI_API_V4_URL: `http://127.0.0.1:${server.address().port}`, CI_MERGE_REQUEST_IID: '3',
+    })
+    assert.equal(publishedCard.code, 0, publishedCard.output)
+    assert.match(published.body, /new/)
     assert.deepEqual((await forge.runs({ name: 'Full lane', branch: 'main' })).map(({ id }) => id), [3])
     const { pickCommits } = await import(pathToFileURL(join(SCRIPTS, 'stats.mjs')).href)
     const runs = (await forge.runs({ limit: 1000 })).filter(({ sha }) => sha === 'b')
     assert.deepEqual(pickCommits(runs, 10, true)[0].map(({ state }) => state), ['red', 'green'])
+    const { toVerdicts } = await import(pathToFileURL(join(SCRIPTS, 'stats.mjs')).href)
+    const required = { name: 'tests', seconds: 60, finishedAt: at(1), blocking: true }
+    const optional = { name: 'publish', seconds: 120, finishedAt: at(3), blocking: false, retriedGreen: true }
+    const [verdict] = toVerdicts([[{ createdAt: at(0), state: 'green', jobs: [required, optional] }]])
+    assert.deepEqual([verdict.seconds, verdict.holder, verdict.runnerSeconds], [60, 'tests', 180])
   } finally {
     server.close()
   }
@@ -712,9 +797,10 @@ test('a red trunk is timed per workflow, from the first red run to the next gree
   ]
   assert.deepEqual(redSpells(runs.reverse()), { hours: [5], openSince: ['2026-01-05T09:00:00.000Z'] })
   const namedByCommit = [ran('Build one', 1, 'red'), ran('Build two', 2, 'red'), ran('Build three', 4, 'green')]
-  assert.deepEqual(redSpells(namedByCommit), { hours: [3], openSince: [] })
-  const scheduled = { ...ran('Nightly', 3, 'green'), event: 'schedule' }
-  assert.deepEqual(redSpells([...namedByCommit, scheduled]), { hours: [3], openSince: [] })
+  const unresolved = { hours: [], openSince: ['2026-01-05T01:00:00.000Z', '2026-01-05T02:00:00.000Z'] }
+  assert.deepEqual(redSpells(namedByCommit), unresolved)
+  const scheduled = { ...ran('Build one', 3, 'green'), event: 'schedule' }
+  assert.deepEqual(redSpells([...namedByCommit, scheduled]), unresolved)
   assert.deepEqual(redSpells([ran(1, 1, 'red'), ran(2, 2, 'green')]), {
     hours: [], openSince: ['2026-01-05T01:00:00.000Z'],
   })

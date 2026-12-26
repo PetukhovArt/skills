@@ -1,0 +1,61 @@
+# Roll out the selected lanes
+
+## 6. Plan
+
+Draft `lanes.json` outside the repo from the [example](../assets/lanes.example.json) and [configuration rules](checks.md#writing-lanesjson). Check [inputs outside the dependency graph](checks.md#what-a-dependency-graph-cannot-see). Keep only selected checks and features. Omit `health` for report-only scoring. Include the agreed metrics.
+
+In a disposable checkout of the typical change, measure the checks together so the timing includes contention:
+
+```
+node <skill>/scripts/lanes.mjs --config <draft> --base <parent commit> --reports <external folder>
+```
+
+Without local Node, use a Node-capable test environment or mark the run pending. Label the expected wait an estimate until the chosen runner has run on representative infrastructure.
+
+Show one row per check with its lanes, diff and whole-repo commands, triggers and measured time. Include separate platform jobs. For each check leaving the wait, identify the full run that covers it. Give the expected verdict including setup, the chosen target and how much each change should save. Reconcile those savings with the gap to the target.
+
+Include the approved scope, proposed order, owners and any [merge-flow advice](merge-flow.md). For health, name the metrics. Use `"credit": false` to omit the optional attribution.
+
+Record a status per change in the shared plan. Proceed only when the user approves the plan. On resumption verify the merged changes and continue at the first unfinished one within the approval.
+
+## 7. Build
+
+Follow the project's commit and review rules, one change per slice. Use only the selected parts. Before editing CI, read the [platform guidance](platforms.md) for the runner's shell, OS and triggers.
+
+1. **Runner.** Use `ci/` if free, otherwise `lanes/` or another unused folder. Keep the approved `lanes.json` beside the runner. Use that folder in templates, `runAll`, code owners and local commands. Ignore generated `reports/` in Git.
+   - For Node, copy `lanes.mjs` and `forge.mjs` from `<skill>/scripts/`.
+   - For a [port](porting.md), include the helpers its selected features require and [prove conformance](porting.md#proving-it) before rollout.
+2. **Pipelines.** Adapt [GitHub fast](../assets/github/fast-lane.yml) and [full](../assets/github/full-lane.yml), [GitLab lanes](../assets/gitlab/lanes.yml) or the project's own pipeline. Keep an existing affected-build tool as a check. Apply the agreed full-lane cadence and [release gate](platforms.md#a-release-waits-for-the-checks) if selected. Otherwise record any risk of publishing before checks finish.
+3. **Switch.** Keep old required jobs while both pipelines run. Replay up to ten representative historical changes spanning common diff types. For a first pipeline or sparse traffic, use the [scratch probes](#8-prove) to cover missing cases. Require the new verdict and retire superseded jobs only after verifying the planned coverage and accounting for every difference.
+4. **Protection.** Assign the agreed code owners for pipeline files, the runner folder and check configs.
+5. **Sentinel.** When selected, [install and prove the chosen integration](sentinel-setup.md).
+6. **Tool changes.** Apply the [chosen outcome for each tool](checks.md#replacing-a-slow-tool) separately.
+7. **Quality.** Implement [new rules and shrinking baselines](checks.md#review-work), agreed review guidance and [one Health card per request](health.md).
+8. **Speed.** While above target, address the largest [critical-path loss](speed.md) first. Measure each change and revert your change if comparable runs show no gain.
+
+Update the saved plan after each slice. On a pause or stop, report the last completed slice and what remains. Prove the changes on scratch refs before handoff. Record any protected rollout steps still pending.
+
+## 8. Prove
+
+Use a scratch branch with publishing disabled. Record the expected and observed result of each applicable probe:
+
+- For each blocking check, plant a violation that triggers it. In each assigned lane see the named failure, then green after correction. Trigger a full run explicitly for full-only checks.
+- Change only a document. Verify that readers run and unrelated checks skip according to the configured triggers.
+- Delete a matching source file, then separately change a `runAll` file. Verify [widening and its exceptions](checks.md#writing-lanesjson) in the fast lane.
+- Verify the same Health card updates from failing to passing on the scratch request. Include any Sentinel proof in the handoff.
+
+### Timing comparison
+
+Use available comparable runs or scratch probes now. Fill [the report](../assets/report.md). For a saved stats JSON and comparable CI runs, repeat the baseline filters for the new window:
+
+```
+node <skill>/scripts/stats.mjs --trunk <branch> --since <switch date> --against <baseline JSON>
+```
+
+For manual or local measurements repeat the same method. With no comparable baseline, report absolute results only. List changes in coverage and give evidence for missed targets.
+
+### Lane budget and completion
+
+[Set the fast-lane budget](targets.md#5-hold-what-was-reached) from runner times.
+
+Hand off the measured results, sample sizes and remaining gaps. Mark blocked probes pending with an owner and specific verification step. Never wait for new traffic or start a recurring audit.

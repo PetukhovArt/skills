@@ -13,8 +13,8 @@ Use this component only for the lane runner with forge issues. For deployment, t
 
 ## What one round does
 
-1. Checks the newest full lane per branch. Request runs are excluded. Pending or skipped runs cannot close issues. A mismatch with `requiredJobs` stops the round for the integration to investigate.
-2. Green: closes the open issue, if there is one.
+1. Checks the newest full lane per branch for the selected event. Manual runs and request runs are excluded. Pending or skipped runs cannot close issues. A mismatch with `requiredJobs` stops the round for the integration to investigate.
+2. Green closes only an incident with matching branch, workflow, event and required job names. When upgrading, reconcile old branch-only issues manually after verifying the matching jobs.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
    A run without a named red check (a lost runner or a low health score) gets an issue and no agent. In `notify` the round ends with the report. The remaining steps apply only to eligible repair attempts.
 4. Runs the red checks at that commit in a separate worktree. **If they pass, no agent starts**: the failure is a flake or a difference between machines, and the issue says so.
@@ -22,7 +22,7 @@ Use this component only for the lane runner with forge issues. For deployment, t
 6. Checks the result: it changed something, touched no protected file, stayed under `maxFiles`, passes the red checks and the fast lane.
 7. Publishes by `mode`, or puts the reason and the rejected patch into the issue.
 
-For repairs, allow one attempt per commit and `maxAttempts` per issue. While a fix is open for review, nothing new starts.
+While a fix is open for review, nothing new starts.
 
 ## Modes
 
@@ -30,7 +30,7 @@ For repairs, allow one attempt per commit and `maxAttempts` per issue. While a f
 |---|---|---|
 | `notify` | the issue only | default until repair is authorized |
 | `pr` | a pull or merge request with the fix | verified repair requests are approved |
-| `push` | the fix goes to the trunk; if the trunk moved, it is rebased and verified again; if the push is refused, a request is opened | ten fixes in a row were merged without edits, the red trunk stops the team, and the owner agreed in writing |
+| `push` | the fix goes to the trunk; if the trunk moved, it is rebased and verified again; if the push is refused, a request is opened | all [direct push prerequisites](sentinel-setup.md#agree-on-deployment) hold |
 
 ## Where it runs
 
@@ -55,6 +55,7 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 | `agent` | required unless `mode` is `notify` |
 | `setup` | none; the install command for a fresh worktree |
 | `runner` | `node <this folder>/lanes.mjs`; the command of a [ported runner](porting.md), called from the project root |
+| `event` | Set `push` or `schedule`. Use a separate config per suite. Legacy configs select the latest eligible event only. |
 | `requiredJobs` | empty for legacy configs. Set exact job names for the full suite |
 | `branches` | the trunk; add release branches here |
 | `protected` | none; globs a fix may not touch. `.github/**`, `.gitlab/**`, `.gitlab-ci.yml`, `CODEOWNERS` and the lanes folder always are |

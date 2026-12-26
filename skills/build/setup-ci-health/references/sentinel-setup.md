@@ -21,7 +21,7 @@ Use the [interview](../SKILL.md#5-ask) one decision at a time. Honor explicit ch
 3. Choose authority below. For repairs choose a compatible agent and isolated worker with the required toolchain. Check actual branch protections, reviews and token scopes.
 4. If the route is unknown, ask **Who should receive an escalation and how should I reach them if the agent cannot fix CI?** Record recipient, channel and allowed data. An issue is one option. Get authorization before sending messages, including test alerts.
 
-Save the concrete setup plan, proof cases and required rights outside the project. Get approval before installation or activation. If the desired mode is blocked, record it as pending and agree on a fallback. Never silently widen or reduce authority.
+Record the setup, proof cases and required rights in the [shared plan](../assets/report.md). Get approval before installation or activation. If the desired mode is blocked, record it as pending and agree on a fallback. Never silently widen or reduce authority.
 
 | Authority | Implementation |
 |---|---|
@@ -41,9 +41,9 @@ node <skill>/scripts/sentinel.mjs --inspect --branch main --event push --workflo
 node <skill>/scripts/sentinel.mjs --inspect --branch stable --event schedule --job full-tests --since <last-due-window-start-ISO>
 ```
 
-Omit the workflow only for GitLab pipelines without a unique name. On GitLab the name is a prefix. Confirm that selectors isolate one suite. If a green job can skip the actual checks, disable that optimization for monitored jobs or require evidence from the report for the same commit within the allowed window. Compute the last due window from its calendar and grace period. Parse JSON, including `failed`, `missing`, `pending` when present. Exit zero means the read succeeded. Treat API errors as unknown and escalate if unresolved. For child pipelines, ambiguous names or other providers, implement the same contract with their API.
+Omit the workflow only for GitLab pipelines without a unique name. For this probe and the issue driver use the exact GitLab pipeline name. Confirm that selectors isolate one suite. If a green job can skip the actual checks, disable that optimization for monitored jobs or require evidence from the report for the same commit within the allowed window. Compute the last due window from its calendar and grace period. Parse JSON, including `failed`, `missing`, `pending` when present. Exit zero means the read succeeded. Treat API errors as unknown and escalate if unresolved. For child pipelines, ambiguous names or other providers, implement the same contract with their API.
 
-For lanes with an issue channel, the [bundled driver](sentinel.md) handles issue state and optional repairs. Configure `requiredJobs`. Wrap it with the selected trigger, freshness check, retry history and escalation. Feed only matching runs to the driver, adjusting its selector if needed. Implement native auto-merge separately on top of `pr`. The probe and driver alone do not install a service.
+For lanes with an issue channel, the [bundled driver](sentinel.md) handles issue state and optional repairs. Configure `event` and `requiredJobs` separately per suite. Wrap it with the selected trigger, freshness check, retry history and escalation. If the built-in selectors cannot identify a suite uniquely, implement a provider adapter before activation. Implement native auto-merge separately on top of `pr`. The probe and driver alone do not install a service.
 
 ## Implement the incident policy
 

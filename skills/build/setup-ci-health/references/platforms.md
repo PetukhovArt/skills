@@ -16,7 +16,7 @@ For an existing pipeline, prefer its own jobs and include [Health](health.md), [
 - For a tool change, verify the agreed rule coverage and compare times on the same files.
 - For a [release gate](#a-release-waits-for-the-checks), test the dependency without publishing.
 - For a document skip, select checks inside the job. Verify a docs-only change still reports the required status and a source change still runs the checks.
-- For a speed change, use the [timing comparison](../SKILL.md#timing-comparison) with the original measurement method. Record the result beside the target and revert your edit if comparable runs show no gain.
+- For a speed change, use the [timing comparison](rollout.md#timing-comparison) with the original measurement method. Record the result beside the target and revert your edit if comparable runs show no gain.
 
 Complete the [handoff](../assets/report.md) after proving each edit, card publication and any selected Sentinel integration. If blocked, record the missing evidence and next measurement in the plan.
 
@@ -32,7 +32,7 @@ In the templates below, substitute the selected folder for `ci/` in every comman
 
 **The runner's shell.** The templates are written for a POSIX shell. On a Windows runner GitHub needs `shell: bash` for the one step that has an `if` (the template sets it); GitLab runs PowerShell, and the template's lines are plain commands that work there.
 
-**Already green.** With the optional skip enabled, a scheduled full run can reuse a successful run on the same commit less than 20 hours old. Keep the report artifact so the adapter can distinguish work from a skip. For time-sensitive checks such as vulnerability scans, verify the longest gap including weekends and skipped runs.
+**Already green.** With the optional skip enabled, a scheduled full run can reuse a successful run on the same commit less than 20 hours old. The 20-hour default leaves four hours of margin before a daily refresh. Disable reuse if the accepted freshness window is shorter, event sources differ or a successful job can skip the suite. Keep the report artifact so the adapter can distinguish work from a skip. For time-sensitive checks such as vulnerability scans, verify the longest gap including weekends and skipped runs.
 
 **A step that is an action or a service** (a composite action, a container, a benchmark that posts a comment) cannot be a `lanes.mjs` command. It stays a separate job, triggered by its own files, and is listed next to the lane in the plan.
 
@@ -76,7 +76,7 @@ Templates: [fast-lane.yml](../assets/github/fast-lane.yml), [full-lane.yml](../a
 - **`merge_group`** must be a trigger of every required workflow before a merge queue is turned on, or the queue waits for a check that never reports.
 - **`schedule`** runs on the default branch only, can be late, most of all at the start of an hour, and is turned off in a public repository after 60 days without activity. For a release branch, a scheduled job calls `gh workflow run full-lane.yml --ref <branch>`.
 - **`GITHUB_TOKEN` and new pull requests.** Checks on a pull request opened with it wait for someone to press "Approve workflows to run". For fixes that verify themselves, give the sentinel a GitHub App token or a fine-grained personal token: Actions read, Issues write, Contents and Pull requests write (read is enough in `notify`).
-- **Health.** Run checks read-only. The publisher loads the trusted base script and treats the report as data. For bootstrapping before the script reaches the base, forks and other restricted requests use the [trusted fallback](health.md#publish-and-verify).
+- **Health.** Run checks read-only. For the template set the trusted repository variable `HEALTH_PUBLISHER_ID` to the verified numeric ID of the bot that posts with the workflow token. Verify that identity before enabling publication. The publisher loads the trusted base script and treats the report as data. For bootstrapping before the script reaches the base, forks and other restricted requests use the [trusted fallback](health.md#publish-and-verify).
 - **Required check**: the job name of the fast lane (`verdict` in the template). Leave the full lane out of the required checks.
 
 ## GitLab

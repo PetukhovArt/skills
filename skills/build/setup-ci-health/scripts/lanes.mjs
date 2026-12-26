@@ -13,7 +13,7 @@ const HELP = `Runs the checks of lanes.json that a change can break, or all of t
 node lanes.mjs [options]
 
   --lane fast|full    fast (default) follows the diff, full runs everything
-  --list              print what would run, and run nothing
+  --list              plan without executing checks. Git may fetch a missing base into this clone
   --only <a,b>        only these checks
   --base <commit>     compare with this commit instead of the detected one
   --jobs <n>          checks at once
@@ -83,14 +83,16 @@ export const matcher = globs => {
   return file => (any || wanted.some(rule => rule.test(file))) && !unwanted.some(rule => rule.test(file))
 }
 
-const unknownKeys = (object, known) => Object.keys(object).filter(key => !known.includes(key))
+const unknownKeys = (object, known, kind = '') => Object.keys(object)
+  .filter(key => !known.includes(key))
+  .map(key => `unknown ${kind}key "${key}", expected one of ${known.join(', ')}`)
 
 const metricProblems = metric => {
-  const problems = unknownKeys(metric, METRIC_KEYS).map(key => `unknown metric key "${key}"`)
+  const problems = unknownKeys(metric, METRIC_KEYS, 'metric ')
   if (Boolean(metric.count) === Boolean(metric.number)) problems.push('a metric has either "count" or "number"')
   if (typeof metric.good !== 'number' || typeof metric.bad !== 'number' || metric.good === metric.bad)
     problems.push('a metric needs two different numbers, "good" and "bad"')
-  if (metric.weight !== undefined && !(metric.weight > 0)) problems.push('"weight" is a number above 0')
+  if (metric.weight !== undefined && (!Number.isFinite(metric.weight) || metric.weight <= 0)) problems.push('"weight" is a number above 0')
   for (const key of ['count', 'number'].filter(name => metric[name])) {
     try {
       const groups = new RegExp(`${metric[key]}|`).exec('').length - 1
@@ -116,7 +118,9 @@ const diffOnlyProblems = check => [
 ]
 
 const checkProblems = check => {
-  const problems = unknownKeys(check, CHECK_KEYS).map(key => `unknown key "${key}"`)
+  const problems = unknownKeys(check, CHECK_KEYS)
+  for (const key of ['report', 'perFile', 'diffOnly'])
+    if (key in check && typeof check[key] !== 'boolean') problems.push(`"${key}" must be true or false`)
   if (!/^[\w:.-]+$/.test(check.name ?? '')) problems.push('a name is letters, digits, "-", "_", ":" or "."')
   if (!check.run) problems.push('"run" is missing')
   if (check.diffOnly) problems.push(...diffOnlyProblems(check))
@@ -131,12 +135,17 @@ const checkProblems = check => {
 }
 
 export const validate = config => {
-  const problems = unknownKeys(config, CONFIG_KEYS).map(key => `unknown key "${key}"`)
+  const problems = unknownKeys(config, CONFIG_KEYS)
+  if ('credit' in config && typeof config.credit !== 'boolean') problems.push('"credit" must be true or false')
   for (const text of unfilledIn(config)) problems.push(`${text} is still a placeholder: put the project's own value there`)
   if (!config.trunk) problems.push('"trunk" is missing: the branch every change merges into')
   if (!config.checks?.length) problems.push('"checks" is empty')
-  if (config.health !== undefined && config.health !== false && typeof config.health?.min !== 'number')
-    problems.push('"health" is false or { "min": <number> }')
+  if (config.health !== undefined && config.health !== false) {
+    const min = config.health?.min
+    if (!Number.isFinite(min) || min < 0 || min > 10)
+      problems.push('"health" is false or { "min": <number from 0 to 10> }')
+    else problems.push(...unknownKeys(config.health, ['min'], 'health '))
+  }
   const names = (config.checks ?? []).map(check => check.name)
   for (const name of new Set(names.filter((name, i) => names.indexOf(name) !== i)))
     problems.push(`check "${name}": the name is used twice`)
@@ -305,7 +314,7 @@ export const scoreHealth = results => {
 }
 
 const runCheck = async (check, plan) => {
-  const blocking = !check.report
+  const blocking = plan.mode === 'blocked' || !check.report
   if (plan.mode === 'skip') return { name: check.name, state: 'skip', blocking, why: plan.why, seconds: 0 }
   if (plan.mode === 'blocked')
     return { name: check.name, state: 'red', blocking, why: plan.why, mode: plan.mode, command: check.run, seconds: 0, output: plan.why }
@@ -364,23 +373,25 @@ const dot = (result, cost) => {
   return result.state === 'ok' ? '🟢' : '🟡'
 }
 
-const title = ({ lane, health, seconds, red }) => {
+const title = ({ lane, health, seconds, passed }) => {
   const place = `${lane} lane · ${clock(seconds)}`
-  if (health === null) return `${red.length ? '🔴 Red' : '🟢 Green'} · ${place}`
-  const tone = red.length || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
-  return `${tone} Health ${health.toFixed(1)} / 10 · ${red.length ? 'Failed' : 'Passed'} · ${place}`
+  if (health === null) return `${passed ? '🟢 Green' : '🔴 Red'} · ${place}`
+  const tone = !passed || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
+  return `${tone} Health ${health.toFixed(1)} / 10 · ${passed ? 'Passed' : 'Failed'} · ${place}`
 }
 
-export const renderMarkdown = ({ lane, health, costs, results, seconds, budget, red, credit }) => {
+export const renderMarkdown = report => {
+  const { health, costs, results, seconds, budget, red, credit, minimum, passed } = report
   const ran = results.filter(result => result.state !== 'skip')
   const skipped = results.filter(result => result.state === 'skip').map(result => result.name)
   const slowest = [...ran].sort((a, b) => b.seconds - a.seconds)[0]
   const lines = [
     MARKER,
-    `### ${title({ lane, health, seconds, red })}`,
+    `### ${title(report)}`,
     '',
     ...(health === 0 && ran.some(result => result.blocking && result.state === 'red')
       ? ['A required check failed, setting Health to zero.', ''] : []),
+    ...(!passed && !red.length ? [`Health is below the required minimum of ${minimum}.`, ''] : []),
     '| | Check | Result | Time | Cost | Scope |',
     '|---|---|---|---|---|---|',
     ...ran.map(result => {
@@ -470,7 +481,9 @@ const main = async () => {
     console.log(`\n== ${result.name}: ${result.command}\n${result.output.trimEnd() || '(no output)'}`)
 
   const budget = lane === 'fast' ? config.budget : undefined
-  const report = { lane, health, costs, seconds, budget, red, credit: config.credit !== false }
+  const minimum = config.health?.min
+  const passed = !red.length && (minimum === undefined || health >= minimum)
+  const report = { lane, health, costs, seconds, budget, red, minimum, passed, credit: config.credit !== false }
   const markdown = renderMarkdown({ ...report, results })
   mkdirSync(values.reports, { recursive: true })
   writeFileSync(join(values.reports, 'lanes.md'), markdown)
@@ -481,10 +494,9 @@ const main = async () => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown)
 
   console.log(`\n${title(report)}`)
-  const low = health !== null && !(health >= (config.health?.min ?? 0))
   if (red.length) console.log(`${RED_LINE} ${JSON.stringify(red)}`)
-  else if (low) console.log(`${LOW_HEALTH} ${health} is under the minimum of ${config.health.min}`)
-  if (red.length || low) process.exitCode = 1
+  else if (!passed) console.log(`${LOW_HEALTH} ${health} is under the minimum of ${config.health.min}`)
+  if (!passed) process.exitCode = 1
 }
 
 if (isEntry(import.meta.url))
