@@ -1,8 +1,8 @@
 # CI in two lanes: what changed for <project>
 
-<One sentence: the wait before, the wait now, over how many verdicts.>
+<State the measured wait and sample size. Compare only equivalent sources. Label local measurements and identify missing baseline data.>
 
-<The table of `stats.mjs --against`, only the rows that matter to this reader.>
+<Use the relevant rows from `stats.mjs --against` or the matching manual measurements. Mark unavailable values and omit calculations that rely on them.>
 
 ## Targets
 
@@ -13,8 +13,8 @@
 
 ## What it is worth
 
-- Waiting: <merges per working day> changes a day x <verdicts per change> x <minutes saved per verdict> x 5 days / 60 = <hours a week the team waits less>.
-- Runners: <runner time per verdict before and after> x <verdicts a month> = <hours a month>, <price if the user gave one>.
+- Waiting time saved per week = changes per working day × verdicts per change × minutes saved per verdict × working days per week / 60 (hours).
+- Runner hours saved per month = reduction in runner minutes per verdict × verdicts per month / 60. Include cost only with a supplied rate.
 
 ## What is checked now
 
@@ -30,7 +30,7 @@ New rules a program decides: <rule and its tool; how often review raised it befo
 
 ## How it was measured
 
-Before: <window, number of verdicts>. After: <window, number of verdicts>. The set of checks differs between the two, so this compares the wait, not the speed of the same work. <Anything unusual in either window.>
+<For each available window give the source, dates, filters and verdict count. Explain changes in coverage or infrastructure that affect the comparison.>
 
 ## Next
 

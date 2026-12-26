@@ -1,156 +1,189 @@
 ---
 name: setup-ci-health
-description: "Measures a project's CI, finds how fast it could be, and rebuilds it as two lanes: a fast diff-scoped verdict on every change, and a scheduled full run that an agent keeps green."
+description: Measures CI wait times and guides the team through targeted improvements or a fast lane for changes and a full lane for the trunk.
 disable-model-invocation: true
 ---
 
 # Setup CI health
 
-- **Fast lane**: the verdict a change waits for. It runs only the checks its diff can break, inside a **budget** that comes from the target of step 4.
-- **Full lane**: every check on the whole trunk plus the builds, on a schedule. It catches what the fast lane let through, such as two changes that are green apart and red together.
-- **Sentinel**: watches the full lane. While it is red, one issue is open; the sentinel reproduces the failure, has an agent fix it, verifies the fix and publishes it.
-- **Health**: a 0 to 10 score of each lane, computed from the checks.
+- **Fast lane** gives the verdict a change waits for. Its **budget** covers the checks that its diff can break.
+- **Full lane** checks the whole trunk and runs the builds on a schedule or on each push. It catches failures such as two changes that pass separately and fail together.
+- **Sentinel** tracks a red full lane in an issue. In a repair mode it reproduces the failure, asks an agent for a fix and verifies the fix before publishing.
+- **Health** is a score from 0 to 10 based on the lane's checks.
 
-A program gives every verdict. An agent works only where a program said red, and a program checks its work.
-
-Works for a project in any language: a check is a command and the globs that trigger it, and every tool is chosen on the spot from what the project has and its ecosystem offers. The scripts are Node 20+ files; a project that has no Node in its CI gets the lane runner [in its own language](references/porting.md) instead. The scripts have no packages to install.
+Run commands from the project root. `<skill>` is the folder containing this file. The bundled scripts need Node 20+ and no packages. Local Node availability and the CI runner language are separate decisions.
 
 ## 1. Check access
-
-From the project root, with `<skill>` as this folder:
 
 ```
 node <skill>/scripts/preflight.mjs
 ```
 
-It takes seconds, reads only, and prints one row for each thing the skill needs: the git history, the CI config, the forge and the sign-in to it, the trunk, runs, logs, merged changes, and the rights to push and to change CI settings. On a self-hosted forge set `FORGE=github` or `FORGE=gitlab`. Without Node on this machine, check the same rows by hand with `git` and `gh` or `glab`.
+On a self-hosted forge set `FORGE=github` or `FORGE=gitlab` as appropriate. Without local Node, check the same access by hand with Git and the forge CLI or UI. Check history, CI config, trunk, runs, logs, merged changes, issues and rights to push and change CI settings.
 
 - **Missing**: tell the user what is lost and the command from the last column, all rows in one message, and wait. The user signs in: a token never goes through the chat. Run the script again after it.
-- **The user cannot or will not fix it**: go on with less and say what is lost. Without a forge the skill still times the checks here, maps them and builds the lanes; on a forge without an adapter read [references/platforms.md](references/platforms.md#other-forges).
+- **Access stays missing**: continue with the available evidence. For a CI service without an adapter, use [other forges](references/platforms.md#other-forges) for measurement, pipeline integration and notifications.
 - **Limited**: go on, and carry the row into the plan: a setting that needs a maintainer becomes a step with that person's name on it.
 
 Done when every row is ok, or the user knows what its absence costs.
 
 ## 2. Measure
 
+When Node and the forge adapter can read CI runs and merged changes, save the baseline outside the repo:
+
 ```
 node <skill>/scripts/stats.mjs --trunk <branch> --out <file outside the repo>
 ```
 
-Step 1 printed the trunk. In a project without pull or merge requests the script measures pushes to the trunk: add `--workflow <file or pipeline name>` to leave out release runs. Keep the saved file: it is the "before" of step 8 and cannot be collected later. A project without CI has no "before": time its checks locally. Without Node here, take the same numbers from the forge's API.
+Use the trunk from step 1. With no request runs, the script measures pushes to the trunk. Use `--workflow <file or pipeline name>` to isolate the verdict from releases. Keep the JSON intact for step 8. Record the source, filters and window alongside it.
 
-The report ends with the **critical path** of a typical verdict: the jobs it waited for one after another, the waits between them and their steps. Sort those lines into losses and work by [references/targets.md](references/targets.md#1-split-the-critical-path). When more than a fifth of the verdicts are red, open three failed logs: a broken pipeline step or a lost runner becomes the first line of the plan, because it hides what the checks say.
+If the script cannot collect a baseline, save the [manual measurements](references/platforms.md#other-forges) instead. With no accessible runs, time the checks locally and label the results local. Mark unavailable CI metrics and the evidence needed to measure them.
 
-Done when the numbers are saved, every line of the critical path is a loss or work, and frequent red has a named cause.
+For a timed verdict, [split the critical path](references/targets.md#1-split-the-critical-path) into losses and work. If more than a fifth of verdicts are red, inspect three failed logs or all available if fewer. Put a broken pipeline step or lost runner first in the plan.
+
+Done when the baseline and its gaps are saved, every known part of the path is classified and frequent failures have a cause or a named evidence gap.
 
 ## 3. Map
 
-Read the CI config with its includes, the hooks, the task runner, the lock files, the branch rules, the merge method and the release flow. Look for what publishes: a release that starts from a push to the trunk needs its own row, with an answer to whether it can publish while the checks on that commit are red. Then make one row per check: what it catches, where it runs now, how it can follow the diff ([references/checks.md](references/checks.md#how-a-check-follows-the-diff)), its time on the whole repo and its time on a typical diff (the last merged change of median size). Take whole-repo times from CI logs where they exist; run the rest one at a time.
+Read the CI config and includes, hooks, task runner, lock files, branch rules, merge method and release flow. For each release triggered by a trunk push, record whether publishing can proceed while checks on that commit are red.
+
+Make one row per check with what it catches, where it runs, [how it follows the diff](references/checks.md#how-a-check-follows-the-diff), whole-repo time and typical diff time. Use the most recent merged change of median size or a named representative diff if history is missing. Take whole-repo times from CI logs where available. Run remaining measurements one at a time in a disposable checkout with publishing disabled.
 
 Then go over **every tool**, not only the checks: package manager, test runner, compiler and type checker, bundler, linters, formatters, import checker, container build, caches, and those that run only in a hook or an editor. Write down each one with its time. For one that sits on the critical path, takes over 10 s on the whole repo, or was cut down to a few files or moved out of CI because it is slow, look for a [faster replacement](references/checks.md#replacing-a-slow-tool) and measure both on this repo.
 
-Hold the rows against [what a full set covers](references/checks.md#what-a-full-set-covers) and mark each kind present, missing or not needed here. For a missing kind worth having, [choose a tool](references/checks.md#choosing-a-tool) and try it; for architecture start from the [candidates by language](references/architecture.md). Add the rules nobody enforces yet: written rules without a check, and themes that came up three or more times in the review threads of the last 30 merged changes. Keep those a program can decide from files and diff. If the `determinism-discovery` skill is installed, tell the user to run it: its report replaces this paragraph.
+If the user has a `determinism-discovery` report, reuse its findings and fill the gaps below.
 
-Done when every check has all five fields, or the reason a time could not be taken, every kind has a mark, and every slow tool, the package manager and the test runner included, has a measured replacement or the reason it stays.
+Hold the rows against [what a full set covers](references/checks.md#what-a-full-set-covers) and mark each kind present, missing or not needed here. For a missing kind worth having, [choose a tool](references/checks.md#choosing-a-tool) and try it; for architecture start from the [candidates by language](references/architecture.md). Add the rules nobody enforces yet: written rules without a check, and themes that came up three or more times in the review threads of up to 30 recent merged changes with accessible reviews. Keep those a program can decide from files and diff.
+
+Done when every check has all five fields or a reason for missing data, every kind has a mark, and each slow tool has a measured replacement or the reason it stays. Record any unavailable review history.
 
 ## 4. Judge
 
-First set the targets by [references/targets.md](references/targets.md): the floor of the critical path, then today, a safe and a bold number for the wait, the red verdicts the change did not cause, the time the trunk stays red, and the runner time. Aim at the bold one. "It cannot be faster" needs the measurement or the hard constraint that proves it: the time a loss takes today is not one. Where today's number is already good, the target is to hold it.
+[Compute the floor and targets](references/targets.md) for verdict wait, unrelated failures, time the trunk stays red and runner time. Recommend the bold target where measurements support it. For each remaining loss cite the measurement or hard constraint that keeps it.
 
-Then decide from the numbers which parts this project needs, before asking anything. The limits below are starting points: move one when the project gives a reason, and say so. "You do not need this" is a good result: say it first and plainly.
+Recommend parts before the interview. Adjust these starting points with evidence from the project. Lead with what the team can skip.
 
 | Part | Worth it when | Otherwise |
 |---|---|---|
-| Fast lane | p95 of the verdict is over two minutes, and the floor is well below it | keep the pipeline; skip code checks on changes that touch only documents |
+| Fast lane | p95 of the verdict is over two minutes, and the floor is well below it | keep the pipeline and skip only checks unaffected by document changes |
 | Full lane on a schedule | something leaves the fast lane, or changes that were green apart break the trunk | the pipeline on each push to the trunk is the full lane |
 | Hourly schedule | several merges a day | on each push to the trunk, heavy jobs nightly |
-| Sentinel | the trunk is red more than about once a month | the forge's failure notification |
+| Sentinel | the trunk is red more than about once a month, the forge has an adapter and issues are enabled | the forge's failure notification |
 | Health | people argue about quality in review, or many changes come from agents | nothing |
-| Merge queue | the arithmetic in [references/merge-flow.md](references/merge-flow.md) | nothing |
+| Merge queue | the [queue capacity and failure history](references/merge-flow.md#the-queue-decision) justify it | leave the queue unchanged |
 | Loss taken out of the critical path | the floor is well below today's wait | hold today's number |
 | Replacing a slow tool | step 3 measured a faster one that covers what the team needs | the old tool stays, and the report says what holds it |
 | New checks | step 3 found a missing kind or a rule without a check | nothing |
 | Release gate | a release can publish while the checks on its commit are red | nothing |
 
-Done when every metric has its three numbers or "hold", every loss left in the bold target has its proof, and every part has a yes or a no with the number behind it.
+Done when each metric has today, safe and bold values, a hold decision or a documented gap. For each part record yes, no or the missing evidence that blocks a decision.
 
 ## 5. Ask
 
-Open with the finding in one or two sentences: how long a change waits now, how long it could wait, what stands between the two, and what you would do. A floor with an estimate in it is called an estimate. Explain "fast lane", "full lane" and "sentinel" in a few words at first use; the reader may know none of them. Before the questions show one table at most, the parts from step 4 with their yes or no; save the measurements and the map to a file outside the repo and give its path.
+Save the measurements and map outside the repo, separately from the baseline JSON. Give the path and open with the current wait, achievable wait, main obstacle and recommendation in one or two sentences. Label estimates and local timings. Explain lane terms at first use. Show at most one table before the questions, the recommendations from step 4.
 
-Then one round of **at most five questions**, through the harness's question tool when it has one, otherwise as a numbered list the user can answer with "as recommended". Ask only what the numbers and the repo leave open and what would change the plan. Each question names a consequence the user would notice, gives your recommendation from step 4 and the price of the alternative. The first one is always how far to go: the bold target with everything it takes, the safe one with a smaller part, or stop here.
+Interview the user **one decision at a time**. Start with scope. Offer the bold target and what it takes, the safe target with a smaller change, or stop here. If the user already chose the scope, start with the first open decision it leads to.
 
-An opening and a first question of the right size:
+When timing evidence is missing, offer improvements supported by the map, further measurement or stop. For further measurement, return to the missing evidence in steps 1 to 4.
 
-> A change waits 12 minutes for CI, and by my estimate it could be 90 seconds: 9 minutes are the benchmark, and 1.5 more go to installing the same packages again. I would run the benchmark after the merge and keep the packages between runs.
+Keep a decision tree. Look up facts yourself and settle measurable differences with the smallest experiment that distinguishes the options. Ask only about trade-offs the user owns that change the plan. For an obvious implementation choice (roughly 75% confidence or more), record your decision and its reason. Scope and permission to proceed always belong to the user.
+
+Ask **exactly one question per turn**, using the harness's question tool if available, otherwise in chat. Show only the current question with its context and options. Wait for an explicit answer. Silence leaves the choice open. If the user asks for clarification, explain the current choice and keep it open. Apply everything the reply settles, drop irrelevant branches and finish the current branch before opening another. Ask only unresolved questions whose prerequisites are settled.
+
+Use this format in the user's language. Number questions as you go. Cite the measurement or file and line behind each claim and label estimates. Percentages express your recommendation, sum to 100 and reflect the trade-offs. Put the recommended option first so "yes" or "1" accepts it for this question alone.
+
+> ❓ **Q1. How far should we take the CI changes?**
 >
-> 1. How far do we go? **To 90 seconds (recommended)**: the benchmark after the merge, packages kept on the runner, a watcher for the main branch. Or to 3 minutes: only the benchmark moves, and nobody is told when the main branch breaks. Or nothing.
+> **Use case.** A developer waits 12 minutes for a verdict on a typical change (step 2, median).
+>
+> **Problem.** The benchmark takes 9 minutes and reinstalling packages takes 90 seconds (step 2, critical path). Moving the benchmark means a regression may surface after merge.
+>
+> **Options**
+> 1. **Aim for 90 seconds (estimate), 65% ➡️ recommended.** Move the benchmark after merge, reuse packages and alert the team on failure. This saves the most time and requires maintaining the cache and alerts.
+> 2. **Aim for 3 minutes (estimate), 25%.** Move only the benchmark. Setup stays simple and each change still pays for installation.
+> 3. **Stop after measurement, 10%.** Keep the benchmark before merge and the current wait.
 
-Usual candidates, when their part is in:
+Possible branches to explore individually, only when in scope:
 
 - What may leave the wait for a change: builds, other operating systems, benchmarks, end-to-end tests. The price is that a break is found after the merge.
-- A release that starts from the trunk: hold publishing until the full lane is green on that commit (recommended), or publish at once.
-- The sentinel: only report, or also open fixes; where it runs and which agent command it uses ([references/sentinel.md](references/sentinel.md)). Start with `notify`; `push` comes after ten fixes merged unedited.
-- The language of the lane runner, only when the project's CI has no Node: a port to the language its CI scripts already use (recommended, the team can read and change it), or the ready Node scripts with one more program on the runner.
+- For a release from the trunk, recommend waiting for checks on that commit. Explain the risk of publishing immediately.
+- [Sentinel modes and safeguards](references/sentinel.md#modes): start with `notify`. Decide whether to enable repairs, where to run the sentinel and, for repairs only, which agent command to use. Resolve each choice separately.
+- If CI lacks Node, choose between a [port in a language the team uses](references/porting.md#choosing-the-language) and [adding Node](references/platforms.md#a-project-without-node). Check which selected features the port can support before recommending it.
 - A slow tool: replace it and remove it from the repo, keep it in the full lane for the few rules the new one lacks, or leave it. Give both times and name the rules that would go.
 - Which of the new checks to add now.
 
-List everything else under "I will do this unless you object", one line each: the targets of the other metrics, the budget, the schedule, health as a report without a minimum ([references/health.md](references/health.md)), code owners for check configs.
+If the user chooses **Stop**, give the path of the saved measurements and end immediately.
 
-Done when the user has answered. Then one of three paths:
+Otherwise close with **Settled** (each choice and a one-line reason, marking defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include the other targets, budget, schedule, [health report](references/health.md) without a minimum and code owners where relevant. Pause if a decision in scope is still open.
 
-- **Stop**: give the path of the saved numbers and end.
-- **No lane**: only a loss taken out (install, cache, a job off the critical path), a replaced tool, new checks, a release gate or a skip for documents. Copy nothing from `scripts/`. Plan a table of edits to the existing pipeline (file, edit, what it catches, how it will be seen red), and after a go make one change per edit: a check is a step of the pipeline that exists, a [release gate](references/platforms.md#a-release-waits-for-the-checks) is a dependency of the publishing job, and the skip for documents sits inside the job, so a required check still reports. See each new check red once on a planted violation, then green. For an edit that saves time run `stats.mjs --against` as in step 8, take it back when it won nothing, and give the number reached beside the target. Done when every edit has its proof, and skip steps 6 to 8.
-- **Lanes**: steps 6 to 8.
+Carry the settled choices into the plan. Implementation needs a separate go on that plan.
+
+- **Existing pipeline only**: follow [targeted edits](references/platforms.md#targeted-edits) and finish there.
+- **Lanes**: continue with steps 6 to 8.
 
 ## 6. Plan
 
-Write the draft `lanes.json` outside the repo and run it with `lanes.mjs --config <draft> --base <commit>` on a typical diff, checked out with its parent as the base: checks that run together slow each other, so a sum of single times is too low.
+Draft `lanes.json` outside the repo from the [example](assets/lanes.example.json) and [configuration rules](references/checks.md#writing-lanesjson). Check [inputs outside the dependency graph](references/checks.md#what-a-dependency-graph-cannot-see). Keep only selected checks and features. Omit `health` for report-only scoring. To disable scoring set `"health": false` and remove metrics.
 
-Show a table with one row per check: lane, command on a diff, command on the whole repo, what triggers it, measured time. Below it: the targets (today, safe, bold) and the seconds each slice should win on the way there, which add up to the difference; the expected verdict (start-up and install from step 2 plus the draft's run), what moves out of the fast lane and which full-lane run still covers it, the health metrics if health is in, the order of changes from step 7, and what [references/merge-flow.md](references/merge-flow.md) suggests about the queue and the files where changes collide, as advice outside the build. Say that the health report ends with a link to this skill and that `"credit": false` removes it.
+In a disposable checkout of the typical change, measure the checks together so the timing includes contention:
 
-Save the plan next to the measurements. Steps 7 and 8 take days or weeks: a later session reads that file and goes on from the first slice that is not merged, so tick each slice there.
+```
+node <skill>/scripts/lanes.mjs --config <draft> --base <parent commit> --reports <external folder>
+```
 
-Done when the user says go.
+Without local Node, use a Node-capable test environment or mark the run pending. Label the expected wait an estimate until the chosen runner has run on representative infrastructure.
+
+Show one row per check with its lanes, diff and whole-repo commands, triggers and measured time. Include separate platform jobs. For each check leaving the wait, identify the full run that covers it. Give the expected verdict including setup, the chosen target and how much each change should save. Reconcile those savings with the gap to the target.
+
+Include the approved scope, proposed order, owners and any [merge-flow advice](references/merge-flow.md). For health, name the metrics. The bundled report links to this skill unless `"credit": false`.
+
+Save the plan next to the measurements with a status per change. Proceed only when the user approves the plan. On resumption verify the merged changes and continue at the first unfinished one within the approval.
 
 ## 7. Build
 
-Only the parts the user chose. One change per slice, each by the project's own commit and review rules. Read [references/platforms.md](references/platforms.md) before writing pipeline files, for the runner's own shell and OS.
+Follow the project's commit and review rules, one change per slice. Use only the selected parts. Before editing CI, read the [platform guidance](references/platforms.md) for the runner's shell, OS and triggers.
 
-1. **Fast lane.** Copy `lanes.mjs` and `forge.mjs` from `scripts/` into the project (with the sentinel also `sentinel.mjs` and `fixer-brief.md`): `ci/`, or `lanes/` when the project already has a `ci/`; then change the path in the templates and in `runAll`. When the user chose another language, write the runner by [references/porting.md](references/porting.md) and go on only after `conformance.mjs` passes. Write `ci/lanes.json` from [assets/lanes.example.json](assets/lanes.example.json), ignore `reports/` in git, add the pipeline from [assets/github/](assets/github) or [assets/gitlab/](assets/gitlab). `node ci/lanes.mjs --list` prints what a diff would run. Keep the old jobs required and run both until they agree on ten changes, enough to meet each kind of diff once (with few changes: on the planted breaks of step 8); then make the lane required and delete the old jobs. A project whose build tool already finds what a change affects keeps it as the engine: one check calls that command.
-2. **Full lane** on its schedule, skipping a commit that is already green. When a push to the trunk publishes a release, the release [waits for this lane](references/platforms.md#a-release-waits-for-the-checks) from the same change on: otherwise what left the fast lane ships untested.
-3. **Protection.** Code owners for the pipeline files, `ci/` and every linter and test config, so a red check is fixed in the code.
-4. **Sentinel** in `notify`, then in the mode the user chose.
-5. **Replaced tools**, one tool per change, by [the same section](references/checks.md#replacing-a-slow-tool): the old one leaves the repo in the change that brings the new one.
-6. **New checks** from step 3, one rule per change. A rule with old violations starts on the diff or on a baseline that only shrinks.
-7. **Speed**, while the verdict is over the chosen target: [references/speed.md](references/speed.md), top to bottom, the largest loss of the critical path first. A slice that wins nothing on real runs is taken back.
+1. **Runner.** Use `ci/` if free, otherwise `lanes/` or another unused folder. Keep the approved `lanes.json` beside the runner. Use that folder in templates, `runAll`, code owners and local commands. Ignore generated `reports/` in Git.
+   - For Node, copy `lanes.mjs` and `forge.mjs` from `<skill>/scripts/`.
+   - For a [port](references/porting.md), include the helpers its selected features require and [prove conformance](references/porting.md#proving-it) before rollout.
+2. **Pipelines.** Adapt [GitHub fast](assets/github/fast-lane.yml) and [full](assets/github/full-lane.yml), [GitLab lanes](assets/gitlab/lanes.yml) or the project's own pipeline. Keep an existing affected-build tool as a check. Apply the agreed full-lane cadence and [release gate](references/platforms.md#a-release-waits-for-the-checks) if selected. Otherwise record any risk of publishing before checks finish.
+3. **Switch.** Keep old required jobs while both pipelines run. Compare coverage on ten changes spanning common diff types. For a first pipeline or sparse traffic, use the [scratch probes](#8-prove) to cover missing cases. Require the new verdict and retire superseded jobs only after verifying the planned coverage and accounting for every difference.
+4. **Protection.** Assign the agreed code owners for pipeline files, the runner folder and check configs.
+5. **Sentinel.** If selected, put `sentinel.mjs` and the [fixer brief](scripts/fixer-brief.md) beside `lanes.mjs` and `forge.mjs`. Apply [settings and safeguards](references/sentinel.md) at the chosen location. Enable repairs only when the approved mode's prerequisites hold.
+6. **Tool changes.** Apply the [chosen outcome for each tool](references/checks.md#replacing-a-slow-tool) separately.
+7. **New checks.** Add one rule per change. Start rules with existing violations on a diff or a shrinking baseline.
+8. **Speed.** While above target, address the largest [critical-path loss](references/speed.md) first. Measure each change and revert your change if comparable runs show no gain.
 
-Done when each slice is merged, or the user stopped at a slice.
+Update the saved plan after each slice. On a pause or stop, report the last completed slice and what remains. Continue to final proof once all selected slices are merged.
 
 ## 8. Prove
 
-Green shows nothing until red was seen. On a scratch branch:
+Use a scratch branch with publishing disabled. Record the expected and observed result of each applicable probe:
 
-- plant one violation per blocking check: the fast lane goes red and names that check;
-- change only a document: checks that do not read documents are skipped;
-- delete a source file, then change a lock file: tests and then every check run on the whole repo;
-- break the trunk of a throwaway fork or a test branch listed in `sentinel.branches`: the issue opens, and closes after the next green run.
+- For each blocking check, plant a violation that triggers it. In each assigned lane see the named failure, then green after correction. Trigger a full run explicitly for full-only checks.
+- Change only a document. Verify that readers run and unrelated checks skip according to the configured triggers.
+- Delete a matching source file, then separately change a `runAll` file. Verify [widening and its exceptions](references/checks.md#writing-lanesjson) in the fast lane.
+- For a sentinel, use a throwaway fork or a test branch in `sentinel.branches`. Observe one issue on a failed full run and its closure after green.
 
-After 20 verdicts on the new pipeline (with fewer, one slow run moves the p95), compare and fill [assets/report.md](assets/report.md) for whoever pays for the project:
+### Timing comparison
+
+After 20 timed CI verdicts, fill [the report](assets/report.md). For a saved stats JSON and comparable CI runs, repeat the baseline filters for the new window:
 
 ```
-node <skill>/scripts/stats.mjs --trunk <branch> --since <switch date> --against <the saved file>
+node <skill>/scripts/stats.mjs --trunk <branch> --since <switch date> --against <baseline JSON>
 ```
 
-The set of checks changed between the two windows: the report says so, and lists what left the fast lane and where it runs now. A missed target goes in with the number reached and the proof of what blocks the rest.
+For manual or local measurements repeat the same method. With no comparable baseline, report absolute results only. List changes in coverage and give evidence for missed targets.
 
-Then make the result stay: set `budget` in `lanes.json` to what was reached, by [references/targets.md](references/targets.md#5-hold-what-was-reached).
+### Lane budget and completion
 
-Done when every blocking check was seen red, the report has measured numbers only, and the budget holds the reached time.
+[Set the fast-lane budget](references/targets.md#5-hold-what-was-reached) from runner times.
+
+Done when each applicable probe passed and the report and budget have measured support. If data or access is missing, save partial results and the exact outstanding probes or sample count in the plan.
 
 ## Rules that hold in every step
 
-- **Fail closed.** No diff base, an empty diff in CI, a deleted file, an unknown config key, a check that crashed: the lane runs more or goes red.
+- **Fail closed.** Widen checks when the diff is unreliable. Fail on invalid configs, crashed blocking checks and missing bases for `diffOnly`.
 - **A speed-up keeps its checks.** Whatever leaves the fast lane runs in the full lane.
-- **One command everywhere.** Hooks, agents, people and CI call `ci/lanes.mjs`, so a red pipeline can be repeated locally with the same line.
+- **One command everywhere.** Use the selected runner command for the same lane locally and in CI. Where the runtime is unavailable, use the project's native checks and verify the lane in CI.
 - **Checks are fixed in code.** Suppressions, baselines and check configs change only with an owner's approval.

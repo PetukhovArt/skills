@@ -1,11 +1,10 @@
 # Architecture checks by language
 
-No single tool covers every language, so this is the one kind of check with a list of candidates. A tool the project already runs comes first, and every rule of [choosing a tool](checks.md#choosing-a-tool) still applies: look the candidate up now, plant one violation, see it red, remove it, see it green. A tool that stays green on the planted violation is out.
+Prefer boundaries the project already enforces. Evaluate the candidates below with the same tool selection criteria as other checks.
 
 - [What the compiler already enforces](#what-the-compiler-already-enforces)
 - [Candidates](#candidates)
 - [Any language: a ban on imports](#any-language-a-ban-on-imports)
-- [When stratum does not support the language](#when-stratum-does-not-support-the-language)
 
 ## What the compiler already enforces
 
@@ -29,7 +28,7 @@ The cheapest boundary is a build unit: a Rust crate, a Go `internal/` folder, a 
 | | [Konsist](https://github.com/LemonAppDev/konsist) | the same idea over Kotlin source |
 | C# | [ArchUnitNET](https://github.com/TNG/ArchUnitNET) | rules are unit tests over assemblies; can freeze old violations |
 | | [NsDepCop](https://github.com/realvizu/NsDepCop) | namespace rules reported by the compiler; GPL-2.0, ask before adding |
-| C, C++ | an import ban, below | no maintained tool with layer rules was found |
+| C, C++ | an import ban, below | check direct includes across layers |
 | PHP | [Deptrac](https://github.com/deptrac/deptrac) | layers; writes a baseline |
 | Ruby | [Packwerk](https://github.com/Shopify/packwerk) | packages in Rails applications; old violations go to a todo file |
 | Swift | [Harmonize](https://github.com/perrystreetsoftware/Harmonize) | rules are unit tests |
@@ -55,13 +54,3 @@ rule:
 `sgconfig.yml` lists the folder with the rules (`ruleDirs: [rules]`), and `ast-grep scan` exits with 1 on a match of severity `error`. The `kind` is `using_directive` in C#, `import_spec` in Go, `use_declaration` in Rust, `import_declaration` in Java.
 
 It judges each file alone, so it follows the diff with `{files}` and `perFile: true`. That is also its limit: it sees no cycles, no chain through a third file, and no use of a full name without an import. Say so in the plan.
-
-## When stratum does not support the language
-
-Take the candidate from the table now; the plan never waits for a tool to grow. Then offer once, in the last message of step 7, to ask for the language in stratum:
-
-1. Look for it first: `gh issue list -R PetukhovArt/stratum --state all --search "<language>"`. When an issue exists, offer to add a comment there.
-2. Otherwise draft one: the language and its build system, how an import finds its file, which rules the chosen tool cannot express. Nothing from the project itself: no name, path or code.
-3. Show the draft and create the issue only after a yes to that text.
-
-A user who wants to add the language themselves starts with the same issue: finding the file behind an import is the part to agree on before writing a parser.

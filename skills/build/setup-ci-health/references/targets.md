@@ -37,7 +37,7 @@ An example with invented numbers: a change waits 14 min, of which 1 min queue, 3
 | Trunk red until green | `stats.mjs` | reported at once, with one owner | one full lane to see it, one to confirm the fix |
 | Runner time per verdict | `stats.mjs` | without repeated work | the sum of the remaining work |
 
-The bold column is the plan, the safe column its fallback: for each slice write the seconds it should win, and what happens when it does not. A bold slice that made things worse is rolled back.
+Plan against the target the user selects. For each slice state how many seconds it should save and what happens if it falls short. Roll back a slice that makes the wait worse.
 
 **Hold instead of chase** when the wait is already under two minutes at p95 (people still wait for it instead of starting something else), or when the time saved in a month (merges x verdicts per change x minutes) is less than the work costs. Then today's number is the target, and "keep it" is the whole plan for that metric. Judge each metric alone: a fast pipeline can still have a trunk that stays red for days.
 
@@ -52,8 +52,7 @@ Test a doubtful loss the cheap way first: run the install twice on the same lock
 
 ## 5. Hold what was reached
 
-- `budget` in `lanes.json` covers the run of the lane itself, so it is the target minus queue, start-up, checkout and install. Start with the safe number.
-- When a slice lands and 20 verdicts agree, lower the budget to the new p95 of the lane. It only falls: raising it needs the same approval as a baseline.
-- Every report over the budget names the slowest check. More than one change in twenty over it means the p95 is lost: take the next line of [speed.md](speed.md) for that check.
-- Without `lanes.json` there is no budget: `stats.mjs` alone holds the number.
-- Run `stats.mjs --trunk <branch> --since <switch date> --against <the saved file>` once a month and after each change of runners. It also measures queue, install and the time the trunk stays red.
+- `budget` covers the fast lane itself. Start with the safe wait minus queue, start-up, checkout and install. If the result is unknown or nonpositive, resolve the timing gap before setting a budget.
+- After each slice, collect `seconds` from the fast lane's `reports/lanes.json` across at least 20 runs. Lower the budget to the measured p95 if smaller. Raising it requires the same owner approval as a baseline change.
+- If more than one change in twenty exceeds budget, investigate the slowest check named in the report using the [speed guide](speed.md).
+- Every month and after runner changes, repeat the original verdict measurement. For an existing pipeline without lanes, track that wait directly.

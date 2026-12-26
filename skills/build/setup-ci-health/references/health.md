@@ -26,15 +26,11 @@ Start with two to four metrics. Each one answers "what will the author do about 
 - `count`: a pattern; the value is the number of output lines that match it.
 - `good` and `bad` work both ways: coverage has `"good": 80, "bad": 50`.
 
-Take `good` and `bad` from the project's own numbers. Run the metric on the last 20 merged changes: `good` is what the better half reaches, `bad` is the worst one the team would still send back. In the fast lane prefer tools that look at the diff; a number about the whole repo cannot be moved by one change, so its place is the full lane.
+Calibrate `good` and `bad` on the last 20 merged changes. Set `good` to what the better half reaches and `bad` to the worst result the team would send back. With less history, label the thresholds provisional and keep collecting data. Prefer diff metrics for the fast lane and whole-repo metrics for the full lane.
 
 ## From a report to a gate
 
-1. Two weeks as a report. Read every score marked yellow or red (under 9) and ask whether the change deserved it. Fix the metric where it did not.
-2. Set `"health": { "min": <the score that separated the changes you would send back> }`.
-3. When a metric is always at `good`, turn it into a gate.
-
-Raise the minimum when the median rises, not on a date.
+Keep health report-only for at least two weeks. Review scores under 9 against the team's decisions and correct misleading metrics. If the team wants a gate and the sample supports a cutoff, propose `"health": { "min": <score> }`. Apply or raise the minimum only with owner approval. For a metric consistently at `good`, consider proposing a separate blocking rule.
 
 ## Risk of a change
 

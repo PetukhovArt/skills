@@ -14,13 +14,13 @@
 1. Takes the latest finished full lane of each branch in `branches`.
 2. Green: closes the open issue, if there is one.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
-   A run without a red check (a lost runner, a health score under its minimum) gets an issue that says so, and no agent.
+   A run without a named red check (a lost runner or a low health score) gets an issue and no agent. In `notify` the round ends with the report. The remaining steps apply only to eligible repair attempts.
 4. Runs the red checks at that commit in a separate worktree. **If they pass, no agent starts**: the failure is a flake or a difference between machines, and the issue says so.
 5. Starts the agent with [fixer-brief.md](../scripts/fixer-brief.md).
 6. Checks the result: it changed something, touched no protected file, stayed under `maxFiles`, passes the red checks and the fast lane.
 7. Publishes by `mode`, or puts the reason and the rejected patch into the issue.
 
-One attempt per commit, `maxAttempts` per issue. While a fix is open for review, nothing new starts.
+For repairs, allow one attempt per commit and `maxAttempts` per issue. While a fix is open for review, nothing new starts.
 
 ## Modes
 
@@ -32,14 +32,14 @@ One attempt per commit, `maxAttempts` per issue. While a fix is open for review,
 
 ## Where it runs
 
-- **A CI job** after the full lane (GitHub: [sentinel.yml](../assets/github/sentinel.yml); GitLab: a schedule with `LANE=sentinel`). Nobody's computer has to be on. The agent's key becomes a CI secret.
+- **A CI job** after the full lane (GitHub: [sentinel.yml](../assets/github/sentinel.yml); GitLab: a schedule with `LANE=sentinel`). Nobody's computer has to be on. Only repair modes need agent credentials in CI.
 - **A machine of the team**: `--every 10` under the system's scheduler or service manager, with a signed-in `gh` or `glab` and the agent's own login. The right choice when the full lane needs hardware or a network that CI does not have.
 
 A sentinel on Linux cannot repeat a failure of a Windows build. Run it on the OS of the checks it guards, or leave those checks to people.
 
 ## The agent command
 
-Any command-line agent that edits files without asking and exits. The prompt is added as the last argument; when the agent wants it elsewhere, put `{prompt}` there, in quotes: `<agent> --message "{prompt}" --yes`. Check each flag against the installed version:
+For `pr` and `push`, start a fresh agent session in the repair worktree. Choose a command that edits files unattended and exits. The prompt is appended as the last argument. To place it elsewhere, quote the placeholder as in `<agent> --message "{prompt}" --yes`. Check each flag against the installed version:
 
 - `claude -p --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(node:*) Bash(<build tool>:*)" --effort high`, with one entry per program the checks call (a flag that takes one value goes last, so the prompt is not read as one more tool);
 - `codex exec --sandbox workspace-write`;
