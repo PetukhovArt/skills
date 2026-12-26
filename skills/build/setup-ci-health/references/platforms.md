@@ -16,7 +16,7 @@ For an existing pipeline, prefer its own jobs and include [Health](health.md), [
 - For a tool change, verify the agreed rule coverage and compare times on the same files.
 - For a [release gate](#a-release-waits-for-the-checks), test the dependency without publishing.
 - For a document skip, select checks inside the job. Verify a docs-only change still reports the required status and a source change still runs the checks.
-- For a speed change, use the [timing comparison](rollout.md#timing-comparison) with the original measurement method. Record the result beside the target and revert your edit if comparable runs show no gain.
+- For a speed change, use the [timing comparison](rollout.md#timing-comparison) with the original measurement method. Record the result beside the target.
 
 Complete the [handoff](../assets/report.md) after proving each edit, card publication and any selected Sentinel integration. If blocked, record the missing evidence and next measurement in the plan.
 
@@ -76,7 +76,7 @@ Templates: [fast-lane.yml](../assets/github/fast-lane.yml), [full-lane.yml](../a
 - **`merge_group`** must be a trigger of every required workflow before a merge queue is turned on, or the queue waits for a check that never reports.
 - **`schedule`** runs on the default branch only, can be late, most of all at the start of an hour, and is turned off in a public repository after 60 days without activity. For a release branch, a scheduled job calls `gh workflow run full-lane.yml --ref <branch>`.
 - **`GITHUB_TOKEN` and new pull requests.** Checks on a pull request opened with it wait for someone to press "Approve workflows to run". For fixes that verify themselves, give the sentinel a GitHub App token or a fine-grained personal token: Actions read, Issues write, Contents and Pull requests write (read is enough in `notify`).
-- **Health.** Run checks read-only. For the template set the trusted repository variable `HEALTH_PUBLISHER_ID` to the verified numeric ID of the bot that posts with the workflow token. Verify that identity before enabling publication. The publisher loads the trusted base script and treats the report as data. For bootstrapping before the script reaches the base, forks and other restricted requests use the [trusted fallback](health.md#publish-and-verify).
+- **Health.** Run checks read-only. For the template set the trusted repository variable `HEALTH_PUBLISHER_ID` to the verified numeric ID of the bot that posts with the workflow token. For the standard GitHub Actions bot, run `gh api "users/github-actions[bot]" --jq .id` against the target host. For a custom GitHub App, substitute its bot login (usually `<app-slug>[bot]`). Use the account ID from that lookup, never the app or installation ID. Verify by reading the author of a scratch comment created with the actual publishing token. The publisher loads the trusted base script and treats the report as data. For bootstrapping before the script reaches the base, forks and other restricted requests use the [trusted fallback](health.md#publish-and-verify).
 - **Required check**: the job name of the fast lane (`verdict` in the template). Leave the full lane out of the required checks.
 
 ## GitLab
@@ -107,7 +107,7 @@ Use Git and the chosen runner with `--base <target branch commit>`. Map five thi
 |---|---|
 | Measure | From the CI API or run list, collect up to 30 recent changes. Save the window, sample size, push-to-verdict times, last job and red share outside the repo. Include job timings and logs when available |
 | Health card | publish through the provider's request API or native request summary and verify it |
-| Compare in step 8 | repeat the same collection and fill the report by hand. Only use `stats.mjs --against` with its own JSON baseline and a working adapter |
+| Compare timing | repeat the same collection and fill the report by hand. Only use `stats.mjs --against` with its own JSON baseline and a working adapter |
 | Sentinel | implement the [monitor contract](sentinel-setup.md) using the provider's run and job data |
 
 If the approved scope includes a new forge adapter, implement the existing interface in `forge.mjs` and exercise every method against a test repository. In the same change add the platform's token variables to `FORGE_TOKENS` and its pipeline files to `ALWAYS_PROTECTED` in `sentinel.mjs`.

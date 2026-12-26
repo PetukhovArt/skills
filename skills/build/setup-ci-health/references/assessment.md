@@ -8,7 +8,7 @@ When Node and the forge adapter can read CI runs and merged changes, save the ba
 node <skill>/scripts/stats.mjs --trunk <branch> --out <file outside the repo>
 ```
 
-Use the trunk from step 1. With no request runs, the script measures pushes to the trunk. Use `--workflow <file or pipeline name>` to isolate the verdict from releases. Restrict timing to required jobs with repeated `--job <exact name>` when the provider cannot identify optional jobs. For GitHub the adapter assumes jobs are required unless specified. For GitLab it uses the job’s allowed-failure flag. Include every required matrix variant. A missing required job leaves that verdict untimed. Runner cost still includes optional work. Keep the JSON intact for step 8. Record the source, filters and window alongside it.
+Use the trunk from step 1. With no request runs, the script measures pushes to the trunk. Use `--workflow <file or pipeline name>` to isolate the verdict from releases. Restrict timing to required jobs with repeated `--job <exact name>` when the provider cannot identify optional jobs. For GitHub the adapter assumes jobs are required unless specified. For GitLab it uses the job’s allowed-failure flag. Include every required matrix variant. A missing required job leaves that verdict untimed. Runner cost still includes optional work. Keep the JSON intact for the [timing comparison](rollout.md#timing-comparison). Record the source, filters and window alongside it.
 
 If the script cannot collect a baseline, save the [manual measurements](platforms.md#other-forges) instead. With no accessible runs, time the checks locally and label the results local. Mark unavailable CI metrics and the evidence needed to measure them.
 

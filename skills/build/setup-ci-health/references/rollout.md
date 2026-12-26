@@ -14,7 +14,7 @@ Without local Node, use a Node-capable test environment or mark the run pending.
 
 Show one row per check with its lanes, diff and whole-repo commands, triggers and measured time. Include separate platform jobs. For each check leaving the wait, identify the full run that covers it. Give the expected verdict including setup, the chosen target and how much each change should save. Reconcile those savings with the gap to the target.
 
-Include the approved scope, proposed order, owners and any [merge-flow advice](merge-flow.md). For health, name the metrics. Use `"credit": false` to omit the optional attribution.
+Include the approved scope, proposed order, owners and any [merge-flow advice](merge-flow.md). For health, name the metrics. Only set `"credit": true` if the team wants the optional link to the skill repository.
 
 Record a status per change in the shared plan. Proceed only when the user approves the plan. On resumption verify the merged changes and continue at the first unfinished one within the approval.
 
@@ -31,7 +31,7 @@ Follow the project's commit and review rules, one change per slice. Use only the
 5. **Sentinel.** When selected, [install and prove the chosen integration](sentinel-setup.md).
 6. **Tool changes.** Apply the [chosen outcome for each tool](checks.md#replacing-a-slow-tool) separately.
 7. **Quality.** Implement [new rules and shrinking baselines](checks.md#review-work), agreed review guidance and [one Health card per request](health.md).
-8. **Speed.** While above target, address the largest [critical-path loss](speed.md) first. Measure each change and revert your change if comparable runs show no gain.
+8. **Speed.** While above target, address the largest [critical-path loss](speed.md) first. Use the [timing comparison](#timing-comparison) for each change.
 
 Update the saved plan after each slice. On a pause or stop, report the last completed slice and what remains. Prove the changes on scratch refs before handoff. Record any protected rollout steps still pending.
 
@@ -52,10 +52,10 @@ Use available comparable runs or scratch probes now. Fill [the report](../assets
 node <skill>/scripts/stats.mjs --trunk <branch> --since <switch date> --against <baseline JSON>
 ```
 
-For manual or local measurements repeat the same method. With no comparable baseline, report absolute results only. List changes in coverage and give evidence for missed targets.
+Revert your speed change if comparable runs show no gain. For manual or local measurements repeat the same method. With no comparable baseline, report absolute results only. List changes in coverage and give evidence for missed targets.
 
 ### Lane budget and completion
 
 [Set the fast-lane budget](targets.md#5-hold-what-was-reached) from runner times.
 
-Hand off the measured results, sample sizes and remaining gaps. Mark blocked probes pending with an owner and specific verification step. Never wait for new traffic or start a recurring audit.
+Hand off the measured results, sample sizes and remaining gaps. Mark blocked probes pending with an owner and specific verification step.

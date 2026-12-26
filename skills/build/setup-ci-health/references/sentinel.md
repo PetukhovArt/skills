@@ -2,6 +2,7 @@
 
 Use this component only for the lane runner with forge issues. For deployment, trigger selection, escalation and the four authority levels follow [Sentinel setup](sentinel-setup.md).
 
+- [Installation](#installation)
 - [What one round does](#what-one-round-does)
 - [Modes](#modes)
 - [Where it runs](#where-it-runs)
@@ -9,11 +10,15 @@ Use this component only for the lane runner with forge issues. For deployment, t
 - [Settings](#settings)
 - [Safety](#safety)
 
+## Installation
+
+Copy `sentinel.mjs`, `forge.mjs` and `lanes.mjs` from the bundled scripts into the same trusted directory. Include `lanes.json` or pass its path with `--config`. In either repair mode copy [fixer-brief.md](../scripts/fixer-brief.md) alongside them or set `sentinel.brief` to a nonempty file relative to the project root. Run `node ci/sentinel.mjs --dry-run` with the selected directory and configuration before enabling a trigger. The driver checks the brief before it opens any incident.
+
 `node ci/sentinel.mjs` makes one round; `--every <minutes>` repeats it; `--dry-run` prints the decision and changes nothing, on the forge or in the clone. All state is on the forge (the issue, its comments, the fix branch), so rounds can run from anywhere, but only from one place at a time.
 
 ## What one round does
 
-1. Checks the newest full lane per branch for the selected event. Manual runs and request runs are excluded. Pending or skipped runs cannot close issues. A mismatch with `requiredJobs` stops the round for the integration to investigate.
+1. Checks the newest full lane per branch for the selected event. Manual runs and request runs are excluded. Pending or skipped runs cannot close issues. Missing or pending required jobs prevent repair and recovery. With explicit `requiredJobs`, only those jobs determine the verdict and supply failure logs. Without them the driver follows the overall run.
 2. Green closes only an incident with matching branch, workflow, event and required job names. When upgrading, reconcile old branch-only issues manually after verifying the matching jobs.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
    A run without a named red check (a lost runner or a low health score) gets an issue and no agent. In `notify` the round ends with the report. The remaining steps apply only to eligible repair attempts.
@@ -58,8 +63,8 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 | `event` | Set `push` or `schedule`. Use a separate config per suite. Legacy configs select the latest eligible event only. |
 | `requiredJobs` | empty for legacy configs. Set exact job names for the full suite |
 | `branches` | the trunk; add release branches here |
-| `protected` | none; globs a fix may not touch. `.github/**`, `.gitlab/**`, `.gitlab-ci.yml`, `CODEOWNERS` and the lanes folder always are |
-| `maxFiles` | 15 |
+| `protected` | Additional positive path globs. Required for `push`. The driver always protects common test paths, snapshot files, pipeline controls, `CODEOWNERS` and its own folder. |
+| `maxFiles` | 15 by default to keep a repair small enough for a focused review |
 | `maxAttempts` | 2 |
 | `timeoutMinutes` | 45, for each command |
 | `label` | `ci-sentinel` |
@@ -67,7 +72,7 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 | `brief` | the bundled one |
 | `mention` | `false`; `true` pings the authors of the suspects |
 
-Put into `protected` everything that decides what is checked: linter and test configs, baselines, tests of critical modules.
+In both repair modes, a test change needs a person. Add project-specific test paths, fixtures, baselines, build files and check configs to `protected`. Inspect the built-in patterns in [sentinel.mjs](../scripts/sentinel.mjs) and compare them with tracked files. Prove an attempted test edit is rejected. Where tests share files with product code, protect those files or keep repairs disabled until a trusted guard covers them.
 
 ## Safety
 

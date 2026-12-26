@@ -164,6 +164,7 @@ test('a red check fails the lane, a report check only costs health', async () =>
   const full = await run(root, 'lanes.mjs', ['--lane', 'full', '--only', 'warnings,gone'])
   assert.equal(full.code, 0, full.output)
   assert.equal(report(root).health, 2.5)
+  assert.doesNotMatch(readFileSync(join(root, 'reports/lanes.md'), 'utf8'), /PetukhovArt\/skills/)
   assert.equal(byName(root).gone.metric.value, null)
 
   write(root, { 'any.txt': '1' })
@@ -388,10 +389,12 @@ test('a project without pull requests is measured on pushes to the trunk', async
     pulls: [],
   })
   try {
-    const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--out', 'saved/before.json'], forge.env)
+    const { code, output } = await run(root, 'stats.mjs', ['--trunk', 'main', '--since', '2026-01-01', '--until', '2026-01-08', '--out', 'saved/before.json'], forge.env)
     assert.equal(code, 0, output)
     const { window, summary, jobs, path } = JSON.parse(readFileSync(join(root, 'saved', 'before.json'), 'utf8'))
     assert.deepEqual([window.source, window.verdicts, window.green], ['pushes', 2, 1])
+    assert.match(output, /Merge window.*2026-01-01.*2026-01-08/)
+    assert.doesNotMatch(output, /last 28 days/)
     assert.equal(summary.verdictMedian, 40)
     assert.equal(jobs.find(({ name }) => name === 'mac').median, null)
     assert.deepEqual(path.jobs.map(({ steps }) => steps), [[{ name: 'tests', seconds: 35 }]])
@@ -563,6 +566,15 @@ test('inspect checks the current branch run and required jobs without a lane con
     assert.equal((await inspect()).status, 'missing')
     state.jobs[1].conclusion = 'success'
     assert.equal((await inspect()).status, 'green')
+    push.conclusion = 'failure'
+    state.jobs.push({ name: 'preview', status: 'completed', conclusion: 'failure' })
+    const optionalFailure = await inspect()
+    assert.equal(optionalFailure.status, 'green')
+    assert.equal(optionalFailure.run.state, 'red')
+    assert.deepEqual(optionalFailure.failed, [])
+    state.jobs[1].conclusion = 'skipped'
+    assert.equal((await inspect()).status, 'missing')
+    state.jobs[1].conclusion = 'success'
     assert.equal((await inspect('--since', '2026-01-04T08:00:00Z')).status, 'overdue')
     push.status = 'in_progress'
     assert.equal((await inspect()).status, 'pending')
@@ -587,11 +599,14 @@ test('inspect checks the current branch run and required jobs without a lane con
     state.runs = [state.runs[0]]
     await watch()
     assert.equal(state.issues[0].state, 'open')
-    scheduled.conclusion = 'success'
     state.jobs[1].conclusion = 'success'
     state.runs = [scheduled]
-    await watch()
+    const recovery = await watch()
+    assert.equal(recovery.code, 0, recovery.output)
     assert.equal(state.issues[0].state, 'closed')
+    assert.match(state.comments.at(-1), /Required jobs passed/)
+    await watch()
+    assert.equal(state.issues.length, 1)
   } finally {
     forge.close()
   }
@@ -677,6 +692,8 @@ test('the sentinel leaves the trunk alone when it cannot prove the fix', async t
   const cases = [
     ['a fix that is still red', ['wrong'], /does not pass/],
     ['a fix that edits a protected test', ['cheating'], /test\/sum\.mjs/],
+    ['a test edit without custom globs', ['cheating', { settings: { protected: [] } }], /test\/sum\.mjs/],
+    ['a test edit in push mode', ['cheating', { settings: { mode: 'push', protected: ['.rules/**'] } }], /test\/sum\.mjs/],
     ['a failure outside the lane runner', ['good', { log: 'runner lost' }], /nothing to reproduce/],
     ['a log that only looks like a list of red checks', ['good', { log: 'LANES_RED [not json]' }], /outside the lane runner/],
     ['a log that smuggles a command into a check name', ['good', { log: 'LANES_RED ["tests & node -e 0"]' }], /outside the lane runner/],
@@ -814,6 +831,22 @@ test('the sentinel pushes to the trunk only in push mode', async () => {
     assert.equal(state.pulls.length, 0, output)
     assert.equal(git(origin, 'rev-parse', 'main~1'), sha, state.comments.join('\n'))
     assert.match(git(origin, 'show', 'main:src/sum.mjs'), /a \+ b/)
+    const config = JSON.parse(readFileSync(join(root, 'ci/lanes.json'), 'utf8'))
+    const dryRun = () => run(root, 'sentinel.mjs', ['--dry-run'], forge.env)
+    config.sentinel.protected = []
+    write(root, { 'ci/lanes.json': config })
+    const unsafe = await dryRun()
+    assert.equal(unsafe.code, 1, unsafe.output)
+    assert.match(unsafe.output, /sentinel.protected/)
+    config.sentinel.mode = 'pr'
+    write(root, { 'ci/lanes.json': config })
+    renameSync(join(root, 'ci/fixer-brief.md'), join(root, 'ci/brief.md'))
+    const missing = await dryRun()
+    assert.equal(missing.code, 1, missing.output)
+    assert.match(missing.output, /fixer-brief.md/)
+    config.sentinel.brief = 'ci/brief.md'
+    write(root, { 'ci/lanes.json': config })
+    assert.equal((await dryRun()).code, 0)
   } finally {
     forge.close()
   }

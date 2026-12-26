@@ -37,7 +37,7 @@ An example with invented numbers: a change waits 14 min, of which 1 min queue, 3
 | Trunk red until green | `stats.mjs` | reported at once, with one owner | one full lane to see it, one to confirm the fix |
 | Runner time per verdict | `stats.mjs` | without repeated work | the sum of the remaining work |
 
-Plan against the target the user selects. For each slice state how many seconds it should save and what happens if it falls short. Roll back a slice that makes the wait worse.
+Plan against the target the user selects. For each slice state how many seconds it should save and what happens if it falls short. Follow the [timing comparison](rollout.md#timing-comparison).
 
 **Hold instead of chase** when the wait is already under two minutes at p95 (people still wait for it instead of starting something else), or when the time saved in a month (merges x verdicts per change x minutes) is less than the work costs. Then today's number is the target, and "keep it" is the whole plan for that metric. Judge each metric alone: a fast pipeline can still have a trunk that stays red for days.
 

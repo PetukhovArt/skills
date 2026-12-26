@@ -483,7 +483,7 @@ const main = async () => {
   const budget = lane === 'fast' ? config.budget : undefined
   const minimum = config.health?.min
   const passed = !red.length && (minimum === undefined || health >= minimum)
-  const report = { lane, health, costs, seconds, budget, red, minimum, passed, credit: config.credit !== false }
+  const report = { lane, health, costs, seconds, budget, red, minimum, passed, credit: config.credit === true }
   const markdown = renderMarkdown({ ...report, results })
   mkdirSync(values.reports, { recursive: true })
   writeFileSync(join(values.reports, 'lanes.md'), markdown)

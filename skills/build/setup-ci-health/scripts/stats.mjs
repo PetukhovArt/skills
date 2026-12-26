@@ -158,6 +158,7 @@ export const mergeFlow = (merges, { since, until } = {}, now = Date.now()) => {
   const recent = merges.filter(({ mergedAt }) => Date.parse(mergedAt) >= start && Date.parse(mergedAt) <= end)
   const days = Math.max(1, (end - start) / DAY_MS)
   return {
+    window: { from: new Date(start).toISOString(), until: new Date(end).toISOString() },
     perDay: recent.length / ((days * 5) / 7),
     openHours: median(recent.map(change => (Date.parse(change.mergedAt) - Date.parse(change.openedAt)) / HOUR_MS)),
   }
@@ -218,8 +219,8 @@ const ROWS = [
   ['Rerun before the verdict (flake signal)', 'rerunShare', percent],
   ['Red runs on the trunk', 'trunkRedShare', percent],
   ['Hours from a red trunk run to the next green one, median', 'trunkRedHours', decimal],
-  ['Merges per working day, last 28 days', 'mergesPerDay', decimal],
-  ['Hours a change stays open, last 28 days, median', 'openHours', decimal],
+  ['Merges per working day', 'mergesPerDay', decimal],
+  ['Hours a change stays open, median', 'openHours', decimal],
 ]
 
 const shift = (before, after) => {
@@ -250,10 +251,15 @@ const warnings = (now, before) => [
     : []),
 ]
 
+const mergeSpan = ({ mergeWindow }) =>
+  mergeWindow ? `${mergeWindow.from} to ${mergeWindow.until}` : 'unknown in this baseline'
+
 const summaryTable = (now, before) =>
   before
     ? [
         `Before: ${span(before.window)}. After: ${span(now.window)}.`,
+        '',
+        `Merge windows (UTC). Before: ${mergeSpan(before.window)}. After: ${mergeSpan(now.window)}.`,
         '',
         '| | Before | After | Change |',
         '|---|---|---|---|',
@@ -264,6 +270,8 @@ const summaryTable = (now, before) =>
       ]
     : [
         `${span(now.window)}.`,
+        '',
+        `Merge window (UTC): ${mergeSpan(now.window)}.`,
         '',
         '| | Value |',
         '|---|---|',
@@ -373,6 +381,7 @@ const collect = async ({ trunk, workflow: name, required, limit, since, until })
     repo: forge.repo,
     window: {
       source: onChanges.length ? 'changes' : 'pushes',
+      mergeWindow: flow.window,
       required,
       verdicts: verdicts.length,
       green: greens.length,

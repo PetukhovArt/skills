@@ -74,7 +74,7 @@ Two traps of "affected" commands: some return a special exit code when nothing i
 
 ## Review work
 
-Read review threads on up to 30 recent merged changes. Group all themes repeated on at least three distinct changes. Count each theme once per change. For each theme give examples, affected changes, and coverage:
+Read review threads on up to 30 recent merged changes. Group all themes repeated on at least three distinct changes. This threshold filters out one-off comments and repeated replies on the same change. Count each theme once per change. For each theme give examples, affected changes, and coverage:
 
 - Deterministic: map to an existing executable rule or propose one in CI.
 - Contextual: show the decision a reviewer still owns. Propose a focused AI review prompt or project agent instruction with an example. Edit only with agreement.
@@ -130,7 +130,7 @@ A list to hold the project against, not a list to install.
 | `timeout` | seconds, 1800 by default |
 | `lock` | checks with the same word here run one after another: two builds that share an output folder, two suites that share a port |
 
-Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds ([where it comes from](targets.md#5-hold-what-was-reached)), `jobs` (concurrent checks), `runAll`, `health`, `credit`, `sentinel`.
+Top level: `trunk`, `fullLane` (the workflow file on GitHub, the pipeline name on GitLab), `budget` in seconds ([where it comes from](targets.md#5-hold-what-was-reached)), `jobs` (concurrent checks), `runAll`, `health`, `credit` (opt in with `true` to link the skill repository), `sentinel`.
 
 Include lock files, tool and build configs, pipeline files and the selected runner folder in `runAll`. A matching change or deletion widens every check in the selected lane, even a `perFile` check. A `diffOnly` check still uses the real base. Substituting `HEAD~1` would miss earlier commits of a push.
 

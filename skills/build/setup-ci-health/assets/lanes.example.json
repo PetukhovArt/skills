@@ -51,6 +51,6 @@
     "event": "schedule",
     "requiredJobs": ["<<full lane job name on the forge>>"],
     "setup": "<<install command for a fresh checkout>>",
-    "protected": ["<<build and check configs>>", "<<baselines>>"]
+    "protected": ["<<project test and fixture globs>>", "<<build and check configs>>", "<<baselines>>"]
   }
 }
