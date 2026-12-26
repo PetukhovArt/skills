@@ -13,9 +13,9 @@ For a selected port, keep the shape of `lanes.json`. Update the runner commands 
 | File | Where it runs | Without Node on the project's runner |
 |---|---|---|
 | `lanes.mjs` | next to the project's toolchain, on every change | port it, by this page |
-| `forge.mjs comment` | a job of its own, which needs nothing from the project | GitHub-hosted runners have `node`; on GitLab that job has its own `node` image. Or leave the comment out: the report is in the job summary and the artifacts |
+| `forge.mjs comment` | a job of its own, which needs nothing from the project | GitHub-hosted runners have `node`; on GitLab that job has its own `node` image. Or use a trusted native publisher for the same card |
 | `forge.mjs green` | a step before the full lane | the same on GitHub-hosted runners; elsewhere remove the step, and the full lane does its work on every scheduled run |
-| `sentinel.mjs` | a job of its own, but it repeats the checks, so it needs Node and the project's toolchain | set `sentinel.runner` to the ported command; copy `lanes.mjs` and `forge.mjs` next to it, since it imports them. Or use the platform's failure notification |
+| `sentinel.mjs` | a job of its own, but it repeats the checks, so it needs Node and the project's toolchain | set `sentinel.runner` to the ported command; copy `lanes.mjs` and `forge.mjs` next to it, since it imports them. Or integrate [existing automation](sentinel-setup.md) |
 | `stats.mjs`, `conformance.mjs` | on the machine of whoever runs this skill | never copied into the project |
 
 ## Choosing the language
@@ -48,7 +48,7 @@ Read the [reference runner](../scripts/lanes.mjs) and its [forge helpers](../scr
 
 ## What it may leave out
 
-Omit scoring only if health is out of scope. In that case require `"health": false`, reject a configured minimum or any `metric` with exit 2, and leave the score out of reports. If the port lacks `--skip-if-green`, remove that flag and account for running every scheduled check. If a selected feature is unsupported, resolve the trade-off before approval.
+Preserve [Health scoring and the request card](health.md) in the port or a separate trusted reporting step. If the port lacks `--skip-if-green`, remove that flag and account for running every scheduled check. If a selected feature is unsupported, resolve the trade-off before approval.
 
 ## Proving it
 

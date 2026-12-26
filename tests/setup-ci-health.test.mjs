@@ -328,6 +328,15 @@ test('the comment is updated, or written anew when the old one belongs to anothe
     assert.deepEqual([state.comments.length, state.edited.length], [1, 0])
     await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
     assert.deepEqual([state.comments.length, state.edited.length], [1, 1])
+    const ci = { ...env, GITHUB_SERVER_URL: 'https://example.org', GITHUB_RUN_ID: '42' }
+    await run(root, 'forge.mjs', ['comment', 'reports/missing.md'], ci)
+    assert.match(state.edited.at(-1), /Health unavailable/)
+    assert.match(state.edited.at(-1), /https:\/\/example.org\/me\/app\/actions\/runs\/42/)
+    write(root, { 'reports/event.json': { pull_request: { number: 1, head: { sha: 'old' } } } })
+    state.head = 'current'
+    await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], ci)
+    assert.equal(state.edited.length, 2)
+    state.head = 'old'
     state.foreign = true
     await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], env)
     assert.match(state.comments[1], /new report/)
@@ -377,6 +386,7 @@ const fakeGithub = async state => {
     ['GET', /^compare\//, () => ({ commits: [] })],
     ['GET', /^issues\?/, () => state.issues.filter(issue => issue.state === 'open')],
     ['GET', /^issues\/1\/comments/, () => state.comments.map((body, id) => ({ id, body }))],
+    ['GET', /^pulls\/1$/, () => ({ head: { sha: state.head } })],
     ['GET', /^pulls\?/, (_, path) =>
       state.pulls
         .filter(pull => pull.base === new URLSearchParams(path.split('?')[1]).get('base'))
@@ -481,7 +491,7 @@ const redProject = (agent, { settings = {}, source = sumWith('-'), ...top } = {}
     },
   })
   const sha = git(place.root, 'rev-parse', 'HEAD')
-  const finished = (id, conclusion) => ({ id, head_sha: sha, status: 'completed', conclusion, html_url: 'run', run_attempt: 1 })
+  const finished = (id, conclusion) => ({ id, head_sha: sha, event: 'push', status: 'completed', conclusion, html_url: 'run', run_attempt: 1 })
   const state = {
     runs: [finished(2, 'failure')],
     log: '2026-01-01T00:00:00Z LANES_RED ["tests"]\n',
@@ -491,6 +501,42 @@ const redProject = (agent, { settings = {}, source = sumWith('-'), ...top } = {}
   }
   return { ...place, sha, state, finished }
 }
+
+test('inspect checks the current branch run and required jobs without a lane config or writes', async () => {
+  const { root } = project({})
+  const push = { id: 2, event: 'push', status: 'completed', conclusion: 'success', created_at: '2026-01-03T08:00:00Z' }
+  const state = {
+    runs: [{ ...push, id: 3, event: 'pull_request' }, push],
+    jobs: [{ name: 'lint', status: 'completed', conclusion: 'success' }],
+    issues: [], pulls: [],
+  }
+  const forge = await fakeGithub(state)
+  try {
+    const args = ['--inspect', '--branch', 'main', '--workflow', 'full-lane.yml', '--event', 'push', '--job', 'lint', '--job', 'tests']
+    const inspect = async (...extra) => {
+      const result = await run(root, 'sentinel.mjs', [...args, ...extra], forge.env)
+      assert.equal(result.code, 0, result.output)
+      return JSON.parse(result.output)
+    }
+    const result = await inspect()
+    assert.equal(result.run.id, 2)
+    assert.equal(result.status, 'missing')
+    assert.deepEqual(result.missing, ['tests'])
+    state.jobs.push({ name: 'tests', status: 'completed', conclusion: 'skipped' })
+    assert.equal((await inspect()).status, 'missing')
+    state.jobs[1].conclusion = 'success'
+    assert.equal((await inspect()).status, 'green')
+    assert.equal((await inspect('--since', '2026-01-04T08:00:00Z')).status, 'overdue')
+    push.status = 'in_progress'
+    assert.equal((await inspect()).status, 'pending')
+    push.status = 'completed'
+    state.jobs[1].conclusion = 'failure'
+    assert.deepEqual((await inspect()).failed, ['tests'])
+    assert.deepEqual([state.issues, state.pulls], [[], []])
+  } finally {
+    forge.close()
+  }
+})
 
 test('the sentinel reproduces, fixes, verifies and opens a change', async () => {
   const { root, origin, sha, state, finished } = redProject('good')
@@ -622,6 +668,8 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
   const at = minute => new Date(Date.UTC(2026, 0, 5, 10, minute)).toISOString()
   const pipeline = (id, name, status, sha = 'a') => ({ id, name, status, sha, source: 'push', created_at: at(0) })
   const listed = [
+    { ...pipeline(1010, null, 'success'), source: 'merge_request_event' },
+    pipeline(1009, null, 'success'),
     ...Array.from({ length: 250 }, (_, i) => pipeline(1000 - i, 'Sentinel', 'success')),
     pipeline(3, 'Full lane', 'failed'),
     pipeline(2, 'Extended', 'failed', 'b'),
@@ -629,6 +677,8 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
   ]
   const server = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url, 'http://localhost')
+    if (pathname.endsWith('/1009/jobs'))
+      return response.end(JSON.stringify([{ id: 8, name: 'tests', status: 'failed' }, { id: 9, name: 'tests', status: 'success' }]))
     const page = Number(searchParams.get('page') ?? 1)
     response.end(JSON.stringify(pathname.endsWith('/pipelines') ? listed.slice((page - 1) * 100, page * 100) : []))
   })
@@ -637,6 +687,11 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
     const { openForge } = await import(pathToFileURL(join(SCRIPTS, 'forge.mjs')).href)
     const env = { FORGE: 'gitlab', CI_PROJECT_ID: '1', CI_SERVER_URL: 'http://localhost', GITLAB_TOKEN: 'x' }
     const forge = openForge({ ...env, CI_API_V4_URL: `http://127.0.0.1:${server.address().port}` })
+    const { root } = project({})
+    const probe = await run(root, 'sentinel.mjs', ['--inspect', '--branch', 'main', '--event', 'push', '--job', 'tests'],
+      { ...env, CI_API_V4_URL: `http://127.0.0.1:${server.address().port}` })
+    assert.equal(probe.code, 0, probe.output)
+    assert.equal(JSON.parse(probe.output).status, 'green')
     assert.deepEqual((await forge.runs({ name: 'Full lane', branch: 'main' })).map(({ id }) => id), [3])
     const { pickCommits } = await import(pathToFileURL(join(SCRIPTS, 'stats.mjs')).href)
     const runs = (await forge.runs({ limit: 1000 })).filter(({ sha }) => sha === 'b')

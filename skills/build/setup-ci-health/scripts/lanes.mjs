@@ -368,7 +368,7 @@ const title = ({ lane, health, seconds, red }) => {
   const place = `${lane} lane · ${clock(seconds)}`
   if (health === null) return `${red.length ? '🔴 Red' : '🟢 Green'} · ${place}`
   const tone = red.length || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
-  return `${tone} Health ${health.toFixed(1)} / 10 · ${place}`
+  return `${tone} Health ${health.toFixed(1)} / 10 · ${red.length ? 'Failed' : 'Passed'} · ${place}`
 }
 
 export const renderMarkdown = ({ lane, health, costs, results, seconds, budget, red, credit }) => {
@@ -379,6 +379,8 @@ export const renderMarkdown = ({ lane, health, costs, results, seconds, budget, 
     MARKER,
     `### ${title({ lane, health, seconds, red })}`,
     '',
+    ...(health === 0 && ran.some(result => result.blocking && result.state === 'red')
+      ? ['A required check failed, setting Health to zero.', ''] : []),
     '| | Check | Result | Time | Cost | Scope |',
     '|---|---|---|---|---|---|',
     ...ran.map(result => {

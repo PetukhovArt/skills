@@ -1,4 +1,6 @@
-# Sentinel: keeping the full lane green
+# Bundled issue and repair driver
+
+Use this component only for the lane runner with forge issues. For deployment, trigger selection, escalation and the four authority levels follow [Sentinel setup](sentinel-setup.md).
 
 - [What one round does](#what-one-round-does)
 - [Modes](#modes)
@@ -11,7 +13,7 @@
 
 ## What one round does
 
-1. Takes the latest finished full lane of each branch in `branches`.
+1. Checks the newest full lane per branch. Request runs are excluded. Pending or skipped runs cannot close issues. A mismatch with `requiredJobs` stops the round for the integration to investigate.
 2. Green: closes the open issue, if there is one.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
    A run without a named red check (a lost runner or a low health score) gets an issue and no agent. In `notify` the round ends with the report. The remaining steps apply only to eligible repair attempts.
@@ -26,8 +28,8 @@ For repairs, allow one attempt per commit and `maxAttempts` per issue. While a f
 
 | `mode` | Effect | Use it when |
 |---|---|---|
-| `notify` | the issue only | the default, and the first week: is the full lane stable, are the suspects right? |
-| `pr` | a pull or merge request with the fix | the issues named the right suspects and the failures were real |
+| `notify` | the issue only | default until repair is authorized |
+| `pr` | a pull or merge request with the fix | verified repair requests are approved |
 | `push` | the fix goes to the trunk; if the trunk moved, it is rebased and verified again; if the push is refused, a request is opened | ten fixes in a row were merged without edits, the red trunk stops the team, and the owner agreed in writing |
 
 ## Where it runs
@@ -39,11 +41,7 @@ A sentinel on Linux cannot repeat a failure of a Windows build. Run it on the OS
 
 ## The agent command
 
-For `pr` and `push`, start a fresh agent session in the repair worktree. Choose a command that edits files unattended and exits. The prompt is appended as the last argument. To place it elsewhere, quote the placeholder as in `<agent> --message "{prompt}" --yes`. Check each flag against the installed version:
-
-- `claude -p --permission-mode acceptEdits --allowedTools "Bash(git:*) Bash(node:*) Bash(<build tool>:*)" --effort high`, with one entry per program the checks call (a flag that takes one value goes last, so the prompt is not read as one more tool);
-- `codex exec --sandbox workspace-write`;
-- `agy --mode accept-edits -p` (Antigravity); which commands it may run comes from its own settings.
+For `pr` and `push`, start a fresh agent session in the repair worktree. Choose a command that edits files unattended and exits. The prompt is appended as the last argument. To place it elsewhere, quote the placeholder as in `<agent> --message "{prompt}" --yes`. Verify the installed command supports noninteractive execution, limited permissions, a working directory and a bounded runtime.
 
 Allow the commands that `lanes.json` runs and nothing that publishes.
 
@@ -57,6 +55,7 @@ Project knowledge belongs in a copy of the brief: set `sentinel.brief` to its pa
 | `agent` | required unless `mode` is `notify` |
 | `setup` | none; the install command for a fresh worktree |
 | `runner` | `node <this folder>/lanes.mjs`; the command of a [ported runner](porting.md), called from the project root |
+| `requiredJobs` | empty for legacy configs. Set exact job names for the full suite |
 | `branches` | the trunk; add release branches here |
 | `protected` | none; globs a fix may not touch. `.github/**`, `.gitlab/**`, `.gitlab-ci.yml`, `CODEOWNERS` and the lanes folder always are |
 | `maxFiles` | 15 |

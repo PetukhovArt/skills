@@ -1,37 +1,22 @@
-# CI in two lanes: what changed for <project>
+# CI setup handoff
 
-<State the measured wait and sample size. Compare only equivalent sources. Label local measurements and identify missing baseline data.>
+Project, product, approved scope, branch, revision and evidence links:
 
-<Use the relevant rows from `stats.mjs --against` or the matching manual measurements. Mark unavailable values and omit calculations that rely on them.>
+| Measure | Before | Target | Observed | Source, sample size and limits |
+|---|---|---|---|---|
+| Time to verdict | | | | |
+| Runner time | | | | |
+| Required checks and coverage | | | | |
+| Recurring review themes automated / identified | | | | |
 
-## Targets
+Keep comparable observations separate from estimates. Mark missing evidence and omit unrelated rows.
 
-| Metric | Before | Target | Reached |
-|---|---|---|---|
+| Change or probe | Expected | Observed | Evidence | Owner and pending action |
+|---|---|---|---|---|
+| | | | | |
 
-<For each target that was missed: what blocks the rest, with its measurement.>
-
-## What it is worth
-
-- Waiting time saved per week = changes per working day × verdicts per change × minutes saved per verdict × working days per week / 60 (hours).
-- Runner hours saved per month = reduction in runner minutes per verdict × verdicts per month / 60. Include cost only with a supplied rate.
-
-## What is checked now
-
-| Check | Before | Fast lane | Full lane |
-|---|---|---|---|
-
-Left the fast lane: <each check, and the full-lane run that covers it now>.
-New rules a program decides: <rule and its tool; how often review raised it before>.
-
-## Red trunk
-
-<Full-lane runs since the switch, how many were red, median time from red to green, fixes by the sentinel and by people.>
-
-## How it was measured
-
-<For each available window give the source, dates, filters and verdict count. Explain changes in coverage or infrastructure that affect the comparison.>
-
-## Next
-
-<Up to three items with the number that makes each one worth doing.>
+- Health card link, metrics and reasons, approved thresholds and proof of updates
+- Legacy findings, comparison base and proof that new debt fails
+- Sentinel scope, trigger, runtime, authority, escalation, recovery and restart proof
+- Status, logs, stop, reconfiguration and rollback instructions
+- Outstanding maintainer requests and exact verification steps

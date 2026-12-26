@@ -53,6 +53,4 @@ Test a doubtful loss the cheap way first: run the install twice on the same lock
 ## 5. Hold what was reached
 
 - `budget` covers the fast lane itself. Start with the safe wait minus queue, start-up, checkout and install. If the result is unknown or nonpositive, resolve the timing gap before setting a budget.
-- After each slice, collect `seconds` from the fast lane's `reports/lanes.json` across at least 20 runs. Lower the budget to the measured p95 if smaller. Raising it requires the same owner approval as a baseline change.
-- If more than one change in twenty exceeds budget, investigate the slowest check named in the report using the [speed guide](speed.md).
-- Every month and after runner changes, repeat the original verdict measurement. For an existing pipeline without lanes, track that wait directly.
+- Check the budget on the representative runs available during setup. Record the sample size and uncertainty. Investigate an overrun with the [speed guide](speed.md). Leave subsequent tracking to the team.

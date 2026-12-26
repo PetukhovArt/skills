@@ -1,5 +1,5 @@
 interface:
   display_name: "Setup CI Health"
-  short_description: "Measures CI wait times and plans targeted fixes or fast and full lanes"
+  short_description: "Set up faster CI, Health cards and a branch monitor"
 policy:
   allow_implicit_invocation: false

@@ -50,6 +50,7 @@ comment:
     - if: $LANE == "fast"
       when: always
   needs: [fast-lane]
+  resource_group: health-$CI_MERGE_REQUEST_IID
   interruptible: true
   allow_failure: true
   environment:

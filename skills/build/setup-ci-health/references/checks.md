@@ -67,9 +67,26 @@ Ask the installed tool in this order and take the first yes:
 
 The last one needs nothing from the tool, so any project can follow the diff at least by component. A command that needs a map from files to components goes into a small project script.
 
-**Old violations.** Without a baseline or a diff mode, a tool can still judge only added lines: a filter takes its output and the diff and keeps the findings on those lines. A pipe hides the exit code of the first command, so check that a crash of the tool still turns the lane red.
+**Old violations.** Apply the no-new-debt rule below to each check with legacy findings.
 
 Two traps of "affected" commands: some return a special exit code when nothing is affected, which must count as green, and some treat everything or nothing as changed in a clone too shallow to hold the base.
+
+## Review work
+
+Read review threads on up to 30 recent merged changes. Group all themes repeated on at least three distinct changes. Count each theme once per change. For each theme give examples, affected changes, and coverage:
+
+- Deterministic: map to an existing executable rule or propose one in CI.
+- Contextual: show the decision a reviewer still owns. Propose a focused AI review prompt or project agent instruction with an example. Edit only with agreement.
+
+Report automated themes / all recurring themes before and after the setup. Count only proven rules that cover the theme. Give the number of changes sampled and any access gaps. With no denominator report unavailable.
+
+Where no tool enforces a selected invariant, implement the smallest project-native check after approval. Start with a violating fixture and a valid control. Prove the named failure, correct it, then wire the command into the applicable jobs and [Health card](health.md). Include location and remediation in failures. Verify a tool crash also fails the job.
+
+### No new debt
+
+For each blocking rule compare the head against its trusted base using the same tool, config and scope. Use a multiset of stable fingerprints (rule, path, symbol or normalized finding, with occurrence counts). Fail on any positive difference. Replacing one old finding with a different one fails even at equal totals.
+
+Prefer computing the base on each change so fixes automatically shrink the allowance after merge. For a stored baseline, use a trusted owner-approved update that only removes resolved findings after complete scans. Protect the file and update logic. On missing base, partial output or tool failure preserve the baseline and block comparison. Prove unchanged debt passes, a swap fails and removed debt cannot return. For a clean rule, keep the full gate.
 
 ## What a full set covers
 
@@ -122,4 +139,4 @@ Commands run through the system shell from the project root, so write them to wo
 
 Modules loaded by name at run time, files read at run time (tests that read documents or fixtures, so a document can break them), generated code, database migrations, environment files, assets, a test that starts a program. For each one, add a glob to `when` or `runAll`.
 
-The full lane shows what was missed. An **escape** is a check red in the full lane that was green or skipped in the fast lane of the change that broke it. After each escape, either widen a trigger or write down that the full lane is enough for it. More than one escape a week means the triggers are too narrow.
+The full lane shows what was missed. An **escape** is a check red in the full lane that was green or skipped in the fast lane of the change that broke it. During setup widen the trigger or record the agreed full-only coverage.

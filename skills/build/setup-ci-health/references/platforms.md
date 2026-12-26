@@ -10,7 +10,7 @@
 
 ## Targeted edits
 
-For an existing pipeline, use its own jobs and leave the bundled scripts outside the project. Save a table beside the measurements giving the file, edit, expected effect and proof for each change. Show the plan and wait for explicit approval. Then make one change per edit and record its evidence.
+For an existing pipeline, prefer its own jobs and include [Health](health.md), [no new debt](checks.md#no-new-debt) and any selected [Sentinel setup](sentinel-setup.md) in the plan. Save a table beside the measurements giving the file, edit, expected effect and proof for each change. Show the plan and wait for explicit approval. Then make one change per edit and record its evidence.
 
 - Add each new check to an existing job. Plant a violation in a scratch branch, see the named failure and restore green.
 - For a tool change, verify the agreed rule coverage and compare times on the same files.
@@ -18,7 +18,7 @@ For an existing pipeline, use its own jobs and leave the bundled scripts outside
 - For a document skip, select checks inside the job. Verify a docs-only change still reports the required status and a source change still runs the checks.
 - For a speed change, use the [timing comparison](../SKILL.md#timing-comparison) with the original measurement method. Record the result beside the target and revert your edit if comparable runs show no gain.
 
-Finish here when each edit has its proof. If blocked, record the missing evidence and next measurement in the plan.
+Complete the [handoff](../assets/report.md) after proving each edit, card publication and any selected Sentinel integration. If blocked, record the missing evidence and next measurement in the plan.
 
 ## Lane integration
 
@@ -76,8 +76,7 @@ Templates: [fast-lane.yml](../assets/github/fast-lane.yml), [full-lane.yml](../a
 - **`merge_group`** must be a trigger of every required workflow before a merge queue is turned on, or the queue waits for a check that never reports.
 - **`schedule`** runs on the default branch only, can be late, most of all at the start of an hour, and is turned off in a public repository after 60 days without activity. For a release branch, a scheduled job calls `gh workflow run full-lane.yml --ref <branch>`.
 - **`GITHUB_TOKEN` and new pull requests.** Checks on a pull request opened with it wait for someone to press "Approve workflows to run". For fixes that verify themselves, give the sentinel a GitHub App token or a fine-grained personal token: Actions read, Issues write, Contents and Pull requests write (read is enough in `notify`).
-- **The comment is a job of its own.** The checks run code from the change, so their job has no write permission. The comment job takes the script from the trunk and the report as data, which also means that the first pull request, the one that adds `ci/`, gets no comment.
-- **Forks** get a read-only token, so the health comment fails there and the step ignores it. The same table is in the job summary.
+- **Health.** Run checks read-only. The publisher loads the trusted base script and treats the report as data. For bootstrapping before the script reaches the base, forks and other restricted requests use the [trusted fallback](health.md#publish-and-verify).
 - **Required check**: the job name of the fast lane (`verdict` in the template). Leave the full lane out of the required checks.
 
 ## GitLab
@@ -95,7 +94,7 @@ Template: [lanes.yml](../assets/gitlab/lanes.yml), included from `.gitlab-ci.yml
   | `full-lane` | Reporter, `read_api`; without it every scheduled run does the work | yes |
   | `sentinel` | Developer, `api` and `write_repository`; Maintainer when `push` mode writes to a protected trunk | yes |
 
-  Whoever can push a branch can edit the pipeline and read the first token, which is why its role is the lowest one that can comment. When even that is too much, delete the `comment` job: the report stays in the artifacts.
+  Any contributor able to edit CI can expose an unprotected variable. Use the template's comment job only in a trusted environment. Otherwise put the writer in a separate trusted integration and follow [card publication](health.md#publish-and-verify).
 - **Schedules** are created in the UI or by API, one per cadence and branch, each with the variable `LANE` (`full` or `sentinel`).
 - **"Pipelines must succeed"** in the merge request settings makes the fast lane required.
 - **Merged results pipelines and merge trains** test a merge commit; `lanes.mjs` then compares with its first parent.
@@ -107,8 +106,8 @@ Use Git and the chosen runner with `--base <target branch commit>`. Map five thi
 | Part | Without an adapter |
 |---|---|
 | Measure | From the CI API or run list, collect up to 30 recent changes. Save the window, sample size, push-to-verdict times, last job and red share outside the repo. Include job timings and logs when available |
-| Health comment | attach `reports/lanes.md` to the run, or post it with the platform's own command |
+| Health card | publish through the provider's request API or native request summary and verify it |
 | Compare in step 8 | repeat the same collection and fill the report by hand. Only use `stats.mjs --against` with its own JSON baseline and a working adapter |
-| Sentinel | the platform's failure notification; the red checks are in the log line `LANES_RED [...]`, and `lanes.mjs --lane full --only <names>` repeats them |
+| Sentinel | implement the [monitor contract](sentinel-setup.md) using the provider's run and job data |
 
 If the approved scope includes a new forge adapter, implement the existing interface in `forge.mjs` and exercise every method against a test repository. In the same change add the platform's token variables to `FORGE_TOKENS` and its pipeline files to `ALWAYS_PROTECTED` in `sentinel.mjs`.

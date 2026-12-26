@@ -150,8 +150,8 @@ const github = (env, origin) => {
         canAdmin: Boolean(rights.admin),
       }
     },
-    runs: async ({ name, branch, change, limit = 30 }) => {
-      const query = new URLSearchParams({ ...(branch && { branch }), ...(change && { event: 'pull_request' }) })
+    runs: async ({ name, branch, change, event, limit = 30 }) => {
+      const query = new URLSearchParams({ ...(branch && { branch }), ...(event && { event }), ...(change && { event: 'pull_request' }) })
       const route = `actions/${name ? `workflows/${encodeURIComponent(name)}/` : ''}runs?${query}`
       const found = await pages(send, route, limit, { pick: page => page.workflow_runs })
       return found.map(run => ({
@@ -225,7 +225,10 @@ const github = (env, origin) => {
       const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {}
       const number = event.pull_request?.number
       if (!number) return 'not a pull request run, nothing to comment on'
+      const expected = event.pull_request.head?.sha
       const notes = await pages(send, `issues/${number}/comments`, 500)
+      if (expected && (await json('GET', `pulls/${number}`)).head.sha !== expected)
+        return 'stale pull request run, keeping the current card'
       return upsert(notes, body, {
         update: id => send('PATCH', `issues/comments/${id}`, { body }),
         create: () => send('POST', `issues/${number}/comments`, { body }),
@@ -273,9 +276,10 @@ const gitlab = (env, origin) => {
         canAdmin: level >= GITLAB_MAINTAINER,
       }
     },
-    runs: async ({ name, branch, change, limit = 30 }) => {
+    runs: async ({ name, branch, change, event, limit = 30 }) => {
       const query = new URLSearchParams({
         ...(branch && { ref: branch }),
+        ...(event && { source: event }),
         ...(change && { source: 'merge_request_event' }),
       })
       const keep = run => !name || Boolean(run.name?.startsWith(name))
@@ -362,7 +366,10 @@ const gitlab = (env, origin) => {
     upsertComment: async body => {
       const number = env.CI_MERGE_REQUEST_IID
       if (!number) return 'not a merge request pipeline, nothing to comment on'
+      const expected = env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA || env.CI_COMMIT_SHA
       const notes = await pages(send, `merge_requests/${number}/notes`, 500)
+      if (expected && (await json('GET', `merge_requests/${number}`)).sha !== expected)
+        return 'stale merge request pipeline, keeping the current card'
       return upsert(notes, body, {
         update: id => send('PUT', `merge_requests/${number}/notes/${id}`, { body }),
         create: () => send('POST', `merge_requests/${number}/notes`, { body }),
@@ -380,9 +387,20 @@ export const openForge = (env = process.env, cwd = process.cwd()) => {
 }
 
 const comment = async file => {
-  const body = readFileSync(file, 'utf8')
+  let body
+  try {
+    body = readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    body = `${MARKER}\n### Health unavailable\n\nThe job produced no report. Check setup and artifact delivery.`
+  }
   if (!body.startsWith(MARKER)) throw new Error(`${file} is not a lane report`)
-  console.log(await openForge().upsertComment(body.slice(0, MAX_COMMENT)))
+  const forge = openForge()
+  const { CI_PIPELINE_URL, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env
+  const url = forge.kind === 'gitlab' ? CI_PIPELINE_URL
+    : GITHUB_RUN_ID && `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
+  if (url) body = body.replace(MARKER, `${MARKER}\n[CI run](${url})`)
+  console.log(await forge.upsertComment(body.slice(0, MAX_COMMENT)))
 }
 
 const firstWorked = async (forge, runs) => {
