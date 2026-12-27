@@ -39,9 +39,9 @@ Before the first recommendation, [check the evidence](references/assessment.md#b
 
 ## 5. Ask
 
-The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Name the check or action, the trigger and the choice in the question itself. Follow the [interview format](assets/interview.md), state any gap that could reverse the recommendation and wait for an explicit answer. Clarification keeps the same question open. Before advancing, update the plan with exactly what the reply settled. On resume reconcile the plan with the latest answers and probe results before asking again.
+The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Put the decision in the question title itself. Name the action, the affected changes and the constraint or trade-off that makes the choice matter. The title must stand alone with the options and prior messages hidden. Follow the [interview format](assets/interview.md) and wait for an explicit answer. Clarification keeps the same question open. Before advancing, update the plan with exactly what the reply settled. On resume reconcile the plan with the latest answers and probe results before asking again.
 
-For speed work, confirm the user's verdict target before ranking timing trade-offs. Choosing a technique alone leaves the target open. Check each recommendation, including a change of plan after a probe, against that target and required coverage.
+For speed work, confirm the user's timing target before ranking options. Choosing a technique alone leaves the target open. Exclude options that violate an agreed limit or required coverage before assigning recommendation weights. If none fit, explain the gap and investigate it or ask explicitly about an exception. Apply this check again after every probe.
 
 Possible branches to explore individually, only when in scope:
 

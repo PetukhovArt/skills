@@ -2,7 +2,7 @@
 
 For pipeline improvements, put the measurements and map in the plan. Give its path and open with the current wait, achievable wait, main obstacle and recommendation in one or two sentences. Label estimates and local timings. Explain lane terms at first use. Show at most one table before the questions, the recommendations from step 4.
 
-Read the question heading in isolation. Can the user tell which job or behavior will change, when it runs and what they must decide? Replace ambiguous labels such as "the full set" with a concrete noun. Keep worker count, test selection, build creation and publication as distinct decisions.
+Write the actionable question once, in the title shown to the user. Hide the explanation, options and conversation. Can a reader tell what would change, for which cases and at what cost? Include the deciding constraint, such as a time limit, when it drives the choice. Replace "such requests", "this option" and "the full set" with their concrete meaning. Keep worker count, test selection, build creation and publication as distinct decisions.
 
 Immediately below the heading, give the current behavior, proposed change and reason. Label timings by scope and environment even inside options. A test duration in a stripped pipeline cannot stand in for the wait on a normal request. When evidence is incomplete recommend a reversible trial before retiring protection.
 
@@ -22,11 +22,13 @@ Before reopening a speed decision, compare the [whole verdict](../references/tar
 
 When new evidence undermines a decision, mark only the affected rows for reconsideration. Explain the changed premise. Keep the earlier decision visible until the user replaces it. On resume, close resolved questions and continue at the first remaining decision with its prerequisites met.
 
-For an unknown recipient or other open fact, ask directly without options or percentages. For decisions present the use case, problem and options with trade-offs in the user's language. Number questions as you go. Cite the measurement or file and line behind each claim and label estimates. Percentages express your recommendation, sum to 100 and reflect the trade-offs. Put the recommended option first so an unqualified "yes" or "1" accepts it for this question alone.
+Number questions as you go. Use the user's language. Cite the measurement or file and line behind each claim and label estimates. For an unknown fact or permission to change a constraint, ask directly without weights. State what stays in force if the user declines.
+
+Rank only feasible alternatives. Explain how the first option meets the agreed constraints. If timing is unverified, recommend a measurement before adoption. Percentages express preference among feasible options and sum to 100. Put the recommendation first so "1" accepts it for this question alone.
 
 ## Example of one turn
 
-> ❓ **Q1. Which changes should we make to shorten CI on pull requests?**
+> ❓ **Q1. Should we aim for a 90-second or 3-minute median wait for pull request checks, or stop after measurement?**
 >
 > **Use case.** A developer waits 12 minutes for a verdict on a typical change (step 2, median).
 >
@@ -43,9 +45,17 @@ If the target is under 2 minutes per request and all unit tests took 4 minutes i
 
 Reopen the choice when comparable evidence changes the trade-off. For example:
 
-> ❓ **Q4. Should each merge request run all unit tests or only affected tests?**
+> ❓ **Q4. Is running all unit tests on every merge request worth 25 extra seconds within our 3-minute median target?**
 >
 > Our target is a median below 3 minutes from pipeline creation to verdict. After fixing startup, five matched requests on normal runners had a median wait of 2 min 35 s with all tests and 2 min 10 s with affected tests. Both include setup and builds.
 >
 > 1. **Run all unit tests, 80% recommended.** The measured median fits and every request runs the full unit suite.
 > 2. **Keep affected tests, 20%.** Save 25 seconds at the median. A missed dependency may delay detection until the full run after merge.
+
+## Asking for a narrow exception
+
+When a required full run conflicts with the limit and the team must decide whether to relax it, name the exact exception in the title.
+
+> ❓ **Q5. May we relax the pipeline target of under 2 minutes to run all tests on dependency or shared configuration changes?**
+>
+> Changes to these files can affect every test. In the trial, the tests alone took 4 minutes. If you decline, we keep the limit and full coverage, mark the target unmet and investigate other ways to shorten the run.

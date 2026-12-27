@@ -9,3 +9,5 @@ Keep one decision record across CI experiments and resumed interviews. Separate 
 Keep the selected CI time target and coverage in scope when a faster probe changes the recommendation.
 
 Keep Sentinel incidents open for diagnosis when a local retry passes or reproduces a different set of failed checks.
+
+Put the deciding trade-off in each interview title. Exclude options that break agreed limits before ranking recommendations.
