@@ -41,6 +41,8 @@ Before the first recommendation, [check the evidence](references/assessment.md#b
 
 The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Name the check or action, the trigger and the choice in the question itself. Follow the [interview format](assets/interview.md), state any gap that could reverse the recommendation and wait for an explicit answer. Clarification keeps the same question open. Before advancing, update the plan with exactly what the reply settled. On resume reconcile the plan with the latest answers and probe results before asking again.
 
+For speed work, confirm the user's verdict target before ranking timing trade-offs. Choosing a technique alone leaves the target open. Check each recommendation, including a change of plan after a probe, against that target and required coverage.
+
 Possible branches to explore individually, only when in scope:
 
 - What may leave the wait for a change: builds, other operating systems, benchmarks, end-to-end tests. The price is that a break is found after the merge.

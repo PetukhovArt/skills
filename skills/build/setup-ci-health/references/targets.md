@@ -37,9 +37,11 @@ An example with invented numbers: a change waits 14 min, of which 1 min queue, 3
 | Trunk red until green | `stats.mjs` | reported at once, with one owner | one full lane to see it, one to confirm the fix |
 | Runner time per verdict | `stats.mjs` | without repeated work | the sum of the remaining work |
 
+Record the selected target with its start and end events, limit, statistic and covered changes. Clarify material ambiguity before ranking options. Measure a whole pipeline through completion if requested, including work after the merge verdict. Never silently narrow "every request" to typical changes or substitute a median for p95. Show broad changes in the original population even when proposing a separate limit.
+
 Plan against the target the user selects. For each slice state how many seconds it should save and what happens if it falls short. Follow the [timing comparison](rollout.md#timing-comparison).
 
-**Hold instead of chase** when the wait is already under two minutes at p95 (people still wait for it instead of starting something else), or when the time saved in a month (merges x verdicts per change x minutes) is less than the work costs. Then today's number is the target, and "keep it" is the whole plan for that metric. Judge each metric alone: a fast pipeline can still have a trunk that stays red for days.
+**Without an explicit speed target**, suggest holding when the wait is already under two minutes at p95 (people still wait for it instead of starting something else), or when the time saved in a month (merges x verdicts per change x minutes) is less than the work costs. Then today's number is the target, and "keep it" is the whole plan for that metric. Judge each metric alone: a fast pipeline can still have a trunk that stays red for days.
 
 ## 4. "Cannot" comes with its proof
 
@@ -52,5 +54,5 @@ Test a doubtful loss the cheap way first: run the install twice on the same lock
 
 ## 5. Hold what was reached
 
-- `budget` covers the fast lane itself. Start with the safe wait minus queue, start-up, checkout and install. If the result is unknown or nonpositive, resolve the timing gap before setting a budget.
+- `budget` covers the fast lane itself. For a selected verdict target, subtract time outside the lane on its critical path, including queue, startup, checkout, install and downstream jobs. Count only non-overlapping time. Check parallel paths against the target separately. If the result is unknown or nonpositive, resolve the timing gap before setting a budget.
 - Check the budget on the representative runs available during setup. Record the sample size and uncertainty. Investigate an overrun with the [speed guide](speed.md). Leave subsequent tracking to the team.
