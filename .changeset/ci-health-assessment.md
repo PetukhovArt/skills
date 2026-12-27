@@ -13,3 +13,5 @@ Keep Sentinel incidents open for diagnosis when a local retry passes or reproduc
 Put the deciding trade-off in each interview title. Exclude options that break agreed limits before ranking recommendations.
 
 Keep unanswered decisions open, distinguish dependency caches from artifacts and verify test splitting before recommending it.
+
+Separate imported settings from verified rule coverage and keep uncovered rules at their existing trigger during tool migrations.

@@ -36,7 +36,7 @@ Keep comparable observations separate from estimates. Mark missing evidence and 
 ## Evidence for decisions
 
 - Map each publishing trigger to its product version, required jobs, build inputs, destination and evidence of delivery.
-- For each slow tool record old and candidate times, retained rules, gaps and the fallback. Identify the job that determines the verdict.
+- For each slow tool record the trigger, files and rule families checked, matched timings, verified replacements, gaps and fallback. Separate local hook time from CI verdict time.
 - For scoped checks record the failing consumer, restored control, broad fallback and comparison cost.
 - Separate local or isolated trials from representative pipeline measurements. Record conditions, sample size, changed assumptions and any decision to revisit.
 

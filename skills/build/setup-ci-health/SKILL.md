@@ -51,7 +51,7 @@ Possible branches to explore individually, only when in scope:
 - Which specific test changes to approve, if any. Present the evidence first. Ask separately about preventing future duplicates.
 - [Health](references/health.md) metrics, custom rules and optional presentation. Also confirm any proposed changes to AI review or agent instructions.
 - If CI lacks Node, choose between a [port in a language the team uses](references/porting.md#choosing-the-language) and [adding Node](references/platforms.md#a-project-without-node). Check which selected features the port can support before recommending it.
-- A slow tool: replace it and remove it from the repo, keep it in the full lane for the few rules the new one lacks, or leave it. Give both times and name the rules that would go.
+- For a [tool replacement](references/checks.md#replacing-a-slow-tool), preserve the current enforcement point for uncovered rules. Name the behavior at stake in the question. A decision to switch tools gives no permission to drop checks or defer them until after merge.
 - Which of the new checks to add now.
 
 If the user chooses **Stop**, provide any saved evidence path and end immediately.
