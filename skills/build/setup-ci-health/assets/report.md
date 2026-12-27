@@ -26,7 +26,8 @@ Record plan approval separately with revision and authorized changes. Mark super
 | Runner time | | | | |
 | Required checks and coverage | | | | |
 | Recurring review themes automated / identified | | | | |
-| Distinct past incidents caught before merge / confirmed in scope | | | | History window, replay evidence, misses and gaps |
+| Distinct incidents detected before merge / confirmed in scope | | | | History window, replay evidence, misses and gaps |
+| Distinct incidents blocked by verified merge gates / confirmed in scope | | | | Branch policy, status evidence, bypasses and pending requests |
 
 Keep comparable observations separate from estimates. Mark missing evidence and omit unrelated rows.
 

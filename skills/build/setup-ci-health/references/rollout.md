@@ -44,6 +44,12 @@ Use a scratch branch with publishing disabled. Record the expected and observed 
 - Delete a matching source file, then separately change a `runAll` file. Verify [widening and its exceptions](checks.md#writing-lanesjson) in the fast lane.
 - Verify the same Health card updates from failing to passing on the scratch request. Include any Sentinel proof in the handoff.
 
+### Verify merge enforcement
+
+For each claimed merge gate inspect the effective rules on the target branch, required status identity, revision and bypass permissions. With an authorized scratch request under the same policy, observe the merge status while the check is pending, after its named failure and after correction on the new revision. Confirm that specific blocker clears even if other approvals remain. Do not merge to test this.
+
+If a failed check permits merge, record detection only. If enforcement cannot be verified, mark it pending. Provide the maintainer with the exact rule, affected branches and verification steps. Obtain approval before changing policy. A post-push check or a release gate alone cannot prevent merge.
+
 ### Timing comparison
 
 Use available comparable runs or scratch probes now. Fill [the report](../assets/report.md). For a saved stats JSON and comparable CI runs, repeat the baseline filters for the new window:

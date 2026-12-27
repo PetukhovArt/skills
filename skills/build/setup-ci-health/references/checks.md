@@ -95,9 +95,11 @@ For each recurring or severe failure identify the invariant that broke. Prefer a
 
 For each candidate, replay the offending change and corrected control safely in isolation or reproduce the same fault in a minimal fixture. Verify the actual trigger would select the check before merge and it fails for the right reason. Include a valid variation to catch overfitting. Record fixture evidence separately from historical replay. Do not execute untrusted historical code with credentials or publishing enabled.
 
-Report distinct incidents proven caught by required pre-merge checks divided by all confirmed incidents in scope. Count overlapping checks once per incident. Keep untested and manual cases in the denominator. Report advisory and post-merge detections separately. With no incidents report unavailable. With partial history limit claims to the observed sample.
+Check whether an existing test already caught the bug. Trace its result on the relevant revision through the job, pipeline and effective branch policy. Separate missing coverage, a skipped check, a late verdict and a failure that allowed merge. Prefer fixing selection or enforcement over duplicating a test.
 
-Example: of ten confirmed incidents, types catch five and lint catches four, including two also caught by types. Together they catch seven of ten. A check that only alerts after merge adds no pre-merge coverage.
+Report distinct incidents a [verified merge gate](rollout.md#verify-merge-enforcement) would prevent divided by all confirmed incidents in scope. Count overlapping checks once per incident. Keep untested and manual cases in the denominator. Report proposed, advisory and post-merge detections separately. With no incidents report unavailable. With partial history limit claims to the observed sample.
+
+Example: of ten confirmed incidents, types catch five and lint catches four, including two also caught by types. If only types block merge, detection is seven of ten and prevention is five of ten. Requiring both could prevent seven, pending verification.
 
 If the user sets a prevention target, test the next uncovered failure family and recompute after each approved change. Stop at the target or show remaining misses and the measured constraint or permission needed. Never improve the percentage by shrinking the sample.
 
