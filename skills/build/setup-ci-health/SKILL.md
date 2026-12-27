@@ -39,7 +39,7 @@ Before the first recommendation, [check the evidence](references/assessment.md#b
 
 ## 5. Ask
 
-The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Wait for an explicit answer. Use the [interview format and example](assets/interview.md) when a choice is open. Handle clarification before advancing. Put any gap that could reverse a recommendation in the question itself. Reopen dependent choices when new measurements invalidate their premise.
+The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Name the check or action, the trigger and the choice in the question itself. Follow the [interview format](assets/interview.md), state any gap that could reverse the recommendation and wait for an explicit answer. Clarification keeps the same question open.
 
 Possible branches to explore individually, only when in scope:
 
