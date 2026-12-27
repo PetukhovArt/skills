@@ -3,6 +3,7 @@
 - [Choosing a tool](#choosing-a-tool)
 - [Replacing a slow tool](#replacing-a-slow-tool)
 - [How a check follows the diff](#how-a-check-follows-the-diff)
+- [Project evidence](#project-evidence) and [verifying prevention](#verify-prevention)
 - [Review work](#review-work) and [no new debt](#no-new-debt)
 - [What a full set covers](#what-a-full-set-covers)
 - [Writing lanes.json](#writing-lanesjson)
@@ -78,9 +79,31 @@ Component selection needs no special tool support. A command that needs a map fr
 
 Two traps of "affected" commands: some return a special exit code when nothing is affected, which must count as green, and some treat everything or nothing as changed in a clone too shallow to hold the base.
 
+## Project evidence
+
+Before proposing checks or metrics, record the scope, links, findings and missing access for each source:
+
+- Applicable project instructions, standards, decision records and existing automated policies. Identify the paths and exceptions each rule covers.
+- [Review discussions](#review-work), including resolved threads. Separate repeated requests from individual high-impact defects.
+- Issues, incident reports, reverts, hotfixes, regression tests and fixes in version history. Link related records to one incident. Verify the failure against the change or report before counting it. A commit title alone is a lead.
+
+Use the requested history window. For a full audit follow pagination and include older incidents beyond the review sample. Otherwise state the window, selection method and limits. Keep unavailable history distinct from a search with no findings.
+
+For each recurring or severe failure identify the invariant that broke. Prefer an existing type constraint, lint rule or build check, then a focused regression test or project-native rule. Avoid matching a historical file name or one literal example. Keep contextual decisions with reviewers. Prioritize unique incidents covered, severity, review time saved and cost on the critical path.
+
+### Verify prevention
+
+For each candidate, replay the offending change and corrected control safely in isolation or reproduce the same fault in a minimal fixture. Verify the actual trigger would select the check before merge and it fails for the right reason. Include a valid variation to catch overfitting. Record fixture evidence separately from historical replay. Do not execute untrusted historical code with credentials or publishing enabled.
+
+Report distinct incidents proven caught by required pre-merge checks divided by all confirmed incidents in scope. Count overlapping checks once per incident. Keep untested and manual cases in the denominator. Report advisory and post-merge detections separately. With no incidents report unavailable. With partial history limit claims to the observed sample.
+
+Example: of ten confirmed incidents, types catch five and lint catches four, including two also caught by types. Together they catch seven of ten. A check that only alerts after merge adds no pre-merge coverage.
+
+If the user sets a prevention target, test the next uncovered failure family and recompute after each approved change. Stop at the target or show remaining misses and the measured constraint or permission needed. Never improve the percentage by shrinking the sample.
+
 ## Review work
 
-Read review threads on up to 30 recent merged changes. Group all themes repeated on at least three distinct changes. This threshold filters out one-off comments and repeated replies on the same change. Count each theme once per change. For each theme give examples, affected changes, and coverage:
+By default sample review threads on up to 30 recent merged changes. Expand for a wider requested scope. Group themes repeated on at least three distinct changes, counting each theme once per change. For each theme give examples, affected changes, and coverage:
 
 - Deterministic: map to an existing executable rule or propose one in CI.
 - Contextual: show the decision a reviewer still owns. Propose a focused AI review prompt or project agent instruction with an example. Edit only with agreement.

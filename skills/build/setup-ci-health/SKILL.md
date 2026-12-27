@@ -37,6 +37,8 @@ Always [audit the existing test suite](references/test-deslop.md) during pipelin
 
 Before the first recommendation, [check the evidence](references/assessment.md#before-the-interview). Resolve facts with safe probes first. If a probe needs permission, ask just for that permission. Keep unverified options conditional and state what would settle them.
 
+Before asking about Health, show what [project rules, review threads and past regressions](references/checks.md#project-evidence) add to the base checks. Record gaps for inaccessible sources. Pipeline timings alone cannot establish the project's quality risks.
+
 ## 5. Ask
 
 The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Put the decision in the question title itself. Name the action, the affected changes and the constraint or trade-off that makes the choice matter. The title must stand alone with the options and prior messages hidden. Follow the [interview format](assets/interview.md) and wait for an explicit answer. Clarification keeps the same question open. Before advancing, update the plan with exactly what the reply settled. On resume reconcile the plan with the latest answers and probe results before asking again.

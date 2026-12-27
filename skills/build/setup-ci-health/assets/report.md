@@ -26,6 +26,7 @@ Record plan approval separately with revision and authorized changes. Mark super
 | Runner time | | | | |
 | Required checks and coverage | | | | |
 | Recurring review themes automated / identified | | | | |
+| Distinct past incidents caught before merge / confirmed in scope | | | | History window, replay evidence, misses and gaps |
 
 Keep comparable observations separate from estimates. Mark missing evidence and omit unrelated rows.
 
@@ -34,6 +35,12 @@ Keep comparable observations separate from estimates. Mark missing evidence and 
 | Required tests (example) | Fail then pass | Verified | Scratch runs 41 and 42 | Complete |
 
 ## Evidence for decisions
+
+Record sources inspected, scope, missing access and unanswered questions. Link duplicate reports to a single incident.
+
+| Policy, review theme or incident | Failure and affected scope | Existing or proposed protection | Trigger and proof | Remaining risk |
+|---|---|---|---|---|
+| Duplicate submission (example) | Retrying a request creates two records | Integration test | Required on service changes, fails before fix and passes after | Concurrent retries untested |
 
 - Map each publishing trigger to its product version, required jobs, build inputs, destination and evidence of delivery.
 - For each slow tool record the trigger, files and rule families checked, matched timings, verified replacements, gaps and fallback. Separate local hook time from CI verdict time.

@@ -11,3 +11,5 @@ Verify tool migrations beyond imported settings. Separate formatting from correc
 Confirm the Sentinel account and escalation route before activation. Keep incidents open for diagnosis when a local retry passes or reproduces a different set of failed checks.
 
 Show the lane verdict separately from the Health score and label the score as advisory or subject to a minimum. Distinguish metric selection from approval to block changes.
+
+Ground Health proposals in project standards, review threads and incident history. Verify which past regressions required checks would catch before merge.

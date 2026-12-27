@@ -8,6 +8,8 @@ Start with applicable base signals such as required tests, type errors, new viol
 
 For each candidate record its evidence, purpose, scope, command, unit, expected author action and either a blocking condition or good, bad and weight. Agree on the set. If a necessary rule has no tool, [build and prove it](checks.md#review-work). When evidence is missing, show the gap and how to measure it. Never invent a number or a project-specific rule.
 
+Show the agreed checks first. Map [project evidence](checks.md#project-evidence) to existing protection, proposed gates, advisory metrics or manual review. Explain significant omissions. A historical prevention rate belongs in the setup report unless it gives the author an action on this change.
+
 Name the proposed metrics in the question and options. When the choice concerns one addition, ask about that addition alone. For example, "Should the request card flag new duplicate code alongside lint findings and import cycle growth?" Keep an unmeasured candidate in a trial until its value and false positives are known.
 
 ## Scoring
