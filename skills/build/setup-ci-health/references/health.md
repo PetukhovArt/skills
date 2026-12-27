@@ -12,6 +12,8 @@ Show the agreed checks first. Map [project evidence](checks.md#project-evidence)
 
 Name the proposed metrics in the question and options. When the choice concerns one addition, ask about that addition alone. For example, "Should the request card flag new duplicate code alongside lint findings and import cycle growth?" Keep an unmeasured candidate in a trial until its value and false positives are known.
 
+For bug fixes, look for evidence that a check detects the original failure. An existing test, type constraint or lint rule may already cover it. A changed test file can contain an unrelated edit. Never deduct points or block solely because a patch leaves tests untouched. If applicability or coverage is unclear, offer an unscored review prompt asking how the fix was verified. Include the option to leave the card unchanged.
+
 ## Scoring
 
 `lanes.mjs` computes it from the checks of the lane that ran:

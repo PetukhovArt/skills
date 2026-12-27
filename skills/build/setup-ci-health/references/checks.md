@@ -107,6 +107,8 @@ Report distinct incidents a [verified merge gate](rollout.md#verify-merge-enforc
 
 Example: of ten confirmed incidents, types catch five and lint catches four, including two also caught by types. If only types block merge, detection is seven of ten and prevention is five of ten. Requiring both could prevent seven, pending verification.
 
+Before promoting a rule to blocking, replay it on representative changes outside its design set. Report how many requests it flagged out of all scanned and how many flagged requests were justified, false or unresolved per rule. A rule can fire rarely and still be wrong half the time. Keep a candidate with false blocks advisory and retest after correction.
+
 If the user sets a prevention target, test the next uncovered failure family and recompute after each approved change. Stop at the target or show remaining misses and the measured constraint or permission needed. Never improve the percentage by shrinking the sample.
 
 ## Review work
