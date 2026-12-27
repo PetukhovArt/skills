@@ -7,3 +7,5 @@ Check delivery paths, idle time, tool parity and transitive consumers before rec
 Keep one decision record across CI experiments and resumed interviews. Separate approval to measure a proposed change from approval to apply it.
 
 Keep the selected CI time target and coverage in scope when a faster probe changes the recommendation.
+
+Keep Sentinel incidents open for diagnosis when a local retry passes or reproduces a different set of failed checks.

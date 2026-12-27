@@ -535,8 +535,9 @@ execFileSync('git', ['config', 'core.hooksPath', 'planted'])
 ${agentThatWrites('src/sum.mjs', sumWith('+'))}`,
 }
 
-const redProject = (agent, { settings = {}, source = sumWith('-'), ...top } = {}) => {
+const redProject = (agent, { settings = {}, source = sumWith('-'), files = {}, ...top } = {}) => {
   const place = project({
+    ...files,
     'src/sum.mjs': source,
     'test/sum.mjs': SUM_TEST,
     'agent.mjs': AGENTS[agent],
@@ -717,7 +718,15 @@ test('the sentinel leaves the trunk alone when it cannot prove the fix', async t
     ['a log that smuggles a command into a check name', ['good', { log: 'LANES_RED ["tests & node -e 0"]' }], /outside the lane runner/],
     ['an agent that plants a git hook', ['hooking'], /git configuration changed/],
     ['a health score under its minimum', ['good', { log: 'LANES_LOW_HEALTH 3 is under the minimum of 8' }], /health score is under/],
-    ['a failure that does not repeat', ['cheating', { source: sumWith('+') }], /No agent was started/],
+    ['a passing retry leaves the cause open', ['cheating', { source: sumWith('+') }], /cause is unknown.*No agent was started/],
+    ['a different check fails locally', ['good', {
+      settings: { runner: 'node tools/other.mjs' },
+      files: { 'tools/other.mjs': `console.log('LANES_RED ["lint"]'); process.exit(1)` },
+    }], /different checks.*No agent was started/],
+    ['only some failures repeat', ['good', {
+      log: 'LANES_RED ["tests","lint"]',
+      checks: [{ name: 'tests', run: 'node test/sum.mjs' }, { name: 'lint', run: 'node -v' }],
+    }], /different checks.*No agent was started/],
   ]
   for (const [name, input, expected] of cases)
     await t.test(name, async () => assert.match(await outcome(...input), expected))

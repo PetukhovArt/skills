@@ -321,10 +321,16 @@ const fix = async ({ forge, root, configFile, branch, latest, found, settings })
     const before = await run(redLane)
     if (before.ok)
       return stop(
-        `The red checks pass here at ${short(latest.sha)}: a flaky check or a difference between the runner and this machine. No agent was started.`,
+        `The checks passed locally at ${short(latest.sha)}. The cause is unknown. No agent was started. Compare the CI logs and environments before classifying the failure.`,
       )
-    if (!redChecksIn(before.output).length)
+    const reproduced = new Set(redChecksIn(before.output))
+    if (!reproduced.size)
       return stop('The lane runner itself failed here, so the failure was not reproduced.', details('Output', tail(before.output)))
+    if (reproduced.size !== found.checks.length || found.checks.some(name => !reproduced.has(name)))
+      return stop(
+        'The local run failed different checks. No agent was started. Compare the failures before attempting a repair.',
+        details('Local output', tail(before.output)),
+      )
 
     const failure = join(home, 'failure.txt')
     writeFileSync(failure, plain(before.output))

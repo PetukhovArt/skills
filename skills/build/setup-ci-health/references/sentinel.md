@@ -22,7 +22,7 @@ Copy `sentinel.mjs`, `forge.mjs` and `lanes.mjs` from the bundled scripts into t
 2. Green closes only an incident with matching branch, workflow, event and required job names. When upgrading, reconcile old branch-only issues manually after verifying the matching jobs.
 3. Red: opens an issue with the red checks, the end of each log, and the changes merged since the last green run. A second red commit adds a comment to the same issue.
    A run without a named red check (a lost runner or a low health score) gets an issue and no agent. In `notify` the round ends with the report. The remaining steps apply only to eligible repair attempts.
-4. Runs the red checks at that commit in a separate worktree. **If they pass, no agent starts**: the failure is a flake or a difference between machines, and the issue says so.
+4. Runs the red checks at that commit in a separate worktree. Start repair only if the same set of named checks fails. A pass or a different set leaves the incident open for diagnosis. One pass cannot establish a flaky test or recovery.
 5. Starts the agent with [fixer-brief.md](../scripts/fixer-brief.md).
 6. Checks the result: it changed something, touched no protected file, stayed under `maxFiles`, passes the red checks and the fast lane.
 7. Publishes by `mode`, or puts the reason and the rejected patch into the issue.
