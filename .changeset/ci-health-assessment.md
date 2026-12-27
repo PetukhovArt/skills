@@ -12,4 +12,4 @@ Confirm the Sentinel account and escalation route before activation. Keep incide
 
 Show the lane verdict separately from the Health score and label the score as advisory or subject to a minimum. Distinguish metric selection from approval to block changes.
 
-Ground Health proposals in project standards, review threads and incident history. Separate estimates, replay results, verified merge prevention and protection against recurrence.
+Ground Health proposals in project standards, review threads and incident history. Validate historical scans against known failures, clean controls and broken configurations. Separate estimates, replay results, verified merge prevention and protection against recurrence.
