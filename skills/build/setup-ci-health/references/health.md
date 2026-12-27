@@ -8,6 +8,8 @@ Start with applicable base signals such as required tests, type errors, new viol
 
 For each candidate record its evidence, purpose, scope, command, unit, expected author action and either a blocking condition or good, bad and weight. Agree on the set. If a necessary rule has no tool, [build and prove it](checks.md#review-work). When evidence is missing, show the gap and how to measure it. Never invent a number or a project-specific rule.
 
+Name the proposed metrics in the question and options. When the choice concerns one addition, ask about that addition alone. For example, "Should the request card flag new duplicate code alongside lint findings and import cycle growth?" Keep an unmeasured candidate in a trial until its value and false positives are known.
+
 ## Scoring
 
 `lanes.mjs` computes it from the checks of the lane that ran:
@@ -22,6 +24,8 @@ For each candidate record its evidence, purpose, scope, command, unit, expected 
 
 A **gate** is a rule with a right answer: types, a layer boundary, a failing test. It blocks.
 A **metric** is a quantity that is fine in small amounts: clones, coverage, new edges between modules, suppressions. It costs health.
+
+An advisory metric can reveal a regression and still pass. Even a minimum applies to the combined score. If a specific regression must always block a change, propose a dedicated required check and verify that the merge policy enforces it. Ask separately before adding a gate.
 
 Start with two to four metrics. Each one answers "what will the author do about it?"; drop the ones without an answer.
 
@@ -44,7 +48,7 @@ Calibrate `good` and `bad` on the last 20 merged changes. Set `good` to what the
 
 ## Publish and verify
 
-Show score out of 10, verdict, check or metric, result, points lost and a link to the current pipeline. Explain zero from a failed gate. Mark unavailable results and skipped scope. If no valid report exists show Health unavailable. Optional additions include timing, coverage deltas, risk, drift, expanded details, native checks and resolvable discussions. The integrator chooses these independently.
+Show the verdict first and color its indicator by pass or failure. Label the score out of 10 as advisory or give its required minimum. Show each check or metric, result, points lost and a link to the current pipeline. Explain zero from a failed gate. Mark unavailable results and skipped scope. If no valid report exists show Health unavailable. Optional additions include timing, coverage deltas, risk, drift, expanded details, native checks and resolvable discussions. The integrator chooses these independently.
 
 Use the forge API through its authenticated client (such as `gh api` or `glab api`) or [forge.mjs](../scripts/forge.mjs). On GitHub list issue comments for the PR, then create or update by comment ID. On GitLab list notes on the MR by project and IID, then create or update by note ID. For the bundled publisher configure the trusted numeric `HEALTH_PUBLISHER_ID` for app tokens. With user tokens the adapter can read the signed-in user ID. Never derive the ID from the change or its report. Use a stable marker (`<!-- setup-ci-health -->`) and a dedicated publisher identity. Serialize by request and reject stale head results. Preserve unrelated comments. Verify the saved author and body by reading the card back. The bundled publisher prints created, updated or skipped on success. A nonzero exit means publication failed. Keep the error visible even when the publication job is advisory.
 

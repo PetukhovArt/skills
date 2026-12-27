@@ -164,7 +164,9 @@ test('a red check fails the lane, a report check only costs health', async () =>
   const full = await run(root, 'lanes.mjs', ['--lane', 'full', '--only', 'warnings,gone'])
   assert.equal(full.code, 0, full.output)
   assert.equal(report(root).health, 2.5)
-  assert.doesNotMatch(readFileSync(join(root, 'reports/lanes.md'), 'utf8'), /PetukhovArt\/skills/)
+  const card = readFileSync(join(root, 'reports/lanes.md'), 'utf8')
+  assert.doesNotMatch(card, /PetukhovArt\/skills/)
+  assert.match(card, /🟢 Passed.*Health 2\.5 \/ 10 \(advisory\)/)
   assert.equal(byName(root).gone.metric.value, null)
 
   write(root, { 'any.txt': '1' })
@@ -172,6 +174,7 @@ test('a red check fails the lane, a report check only costs health', async () =>
   assert.equal(fast.code, 1)
   assert.match(fast.output, /LANES_RED \["gate"\]/)
   assert.equal(report(root).health, 0)
+  assert.match(fast.output, /🔴 Failed.*Health 0\.0 \/ 10 \(advisory\)/)
 })
 
 test('a config that would check less than it says is refused', async () => {
@@ -225,7 +228,9 @@ test('a lane never goes green because it was started or configured in an unusual
     assert.equal(result.code, 1, result.output)
     assert.match(result.output, /LANES_LOW_HEALTH 0/)
     assert.equal(report(root).passed, false)
-    assert.match(readFileSync(join(root, 'reports/lanes.md'), 'utf8'), /Failed.*\n[\s\S]*minimum.*8/)
+    const card = readFileSync(join(root, 'reports/lanes.md'), 'utf8')
+    assert.match(card, /🔴 Failed.*Health 0\.0 \/ 10 \(minimum 8\)/)
+    assert.match(card, /Health is below the required minimum of 8/)
     const diff = { ...checks[0], lanes: ['fast'], diffOnly: true, run: 'node -v {base}' }
     write(root, { 'ci/lanes.json': { trunk: 'no-base', checks: [diff] } })
     const blocked = await run(root, 'lanes.mjs', [])

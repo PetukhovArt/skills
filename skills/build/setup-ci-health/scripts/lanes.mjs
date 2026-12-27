@@ -373,11 +373,12 @@ const dot = (result, cost) => {
   return result.state === 'ok' ? '🟢' : '🟡'
 }
 
-const title = ({ lane, health, seconds, passed }) => {
+const title = ({ lane, health, seconds, passed, minimum }) => {
   const place = `${lane} lane · ${clock(seconds)}`
   if (health === null) return `${passed ? '🟢 Green' : '🔴 Red'} · ${place}`
-  const tone = !passed || health < 5 ? '🔴' : health < 9 ? '🟡' : '🟢'
-  return `${tone} Health ${health.toFixed(1)} / 10 · ${passed ? 'Passed' : 'Failed'} · ${place}`
+  const verdict = passed ? '🟢 Passed' : '🔴 Failed'
+  const policy = minimum === undefined ? 'advisory' : `minimum ${minimum}`
+  return `${verdict} · Health ${health.toFixed(1)} / 10 (${policy}) · ${place}`
 }
 
 export const renderMarkdown = report => {

@@ -9,3 +9,5 @@ Check delivery paths, idle time, dependency caches, artifact transfers and trans
 Verify tool migrations beyond imported settings. Separate formatting from correctness checks, keep uncovered rules at their existing trigger and show any extra review work before dropping automated coverage.
 
 Confirm the Sentinel account and escalation route before activation. Keep incidents open for diagnosis when a local retry passes or reproduces a different set of failed checks.
+
+Show the lane verdict separately from the Health score and label the score as advisory or subject to a minimum. Distinguish metric selection from approval to block changes.
