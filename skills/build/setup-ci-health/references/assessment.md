@@ -67,6 +67,7 @@ Done when each metric has today, safe and bold values, a hold decision or a docu
 Check the [handoff](../assets/report.md) against the job map. For each proposal show evidence, alternatives tried, the remaining risk and what would reverse it.
 
 - Account for every publishing trigger. Flag inconsistent job rules and missing evidence instead of inferring branch importance from a name.
+- If dependency setup delays the verdict, identify the [cache layer](speed.md#dependency-caches) and what a hit actually saves. For a slow test file compare repeated setup and parallelism before recommending a split.
 - For each expensive tool, record a measured alternative or the specific blocker. For import rules check the [language candidates](architecture.md#candidates), including existing installations, even when another job currently holds the verdict.
 - For each [scoped check](checks.md#how-a-check-follows-the-diff) verify a failure in a consumer. Keep uncertain coverage broad.
 - Recalculate the critical path and the slow tail after cheap fixes. Offer a simpler plan if the full suite now fits. Isolate runner changes, diff selection and application refactors as separate decisions.

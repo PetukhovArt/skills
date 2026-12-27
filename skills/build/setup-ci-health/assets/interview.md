@@ -16,6 +16,8 @@ Use the harness's question tool when available. Otherwise ask in chat. Complete 
 
 After each reply update the existing decision row. Keep the question number for clarification. If the reply also selects an option, record the choice and answer the clarification before advancing. Record each permission separately. A choice of host settles neither the publishing identity nor notification delivery.
 
+If a reply raises other issues but skips the question, answer those issues, record any explicit choices and return to the same decision. Retire it only if the user defers it or new evidence makes it irrelevant. Record the reason.
+
 "Check first" permits the check. If the user explicitly says "replace it if these checks pass", record the conditions and attach the results. Otherwise present the results and ask whether to replace, split or retain. Never turn a successful experiment into permission.
 
 Before reopening a speed decision, compare the [whole verdict](../references/targets.md#2-compute-the-floor) with the agreed limit. A faster job alone does not justify a switch. If no safe option fits, show the gap and propose a probe or ask about changing the constraint. Keep required checks and the original scope until a change is approved.
@@ -25,6 +27,8 @@ When new evidence undermines a decision, mark only the affected rows for reconsi
 Number questions as you go. Use the user's language. Cite the measurement or file and line behind each claim and label estimates. For an unknown fact or permission to change a constraint, ask directly without weights. State what stays in force if the user declines.
 
 Rank only feasible alternatives. Explain how the first option meets the agreed constraints. If timing is unverified, recommend a measurement before adoption. Percentages express preference among feasible options and sum to 100. Put the recommendation first so "1" accepts it for this question alone.
+
+Never fill a second slot with an unsupported alternative. A slow file alone justifies neither deletion nor a particular split. [Compare the costs and coverage](../references/test-deslop.md#find-the-cost) first. If a probe needs approval, ask only for that approval. For example, "May we use a CI runner to compare splitting `checkout.test` with reducing repeated setup while keeping all cases?"
 
 ## Example of one turn
 

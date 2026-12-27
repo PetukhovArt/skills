@@ -10,6 +10,8 @@ Separate time waiting for a verdict from total runner time. Where the runner exp
 
 Scan the inventory for overlap and review high-cost files, repeated setups, high-risk boundaries and a sample of cheaper cases. Give the sample size, denominator and selection method. Use source and history when timings or coverage are unavailable. Do not extrapolate deletions or savings from a sample.
 
+If one file holds the verdict, check what each case repeatedly constructs. Compare the unchanged suite with a cheaper isolated fixture and, where the runner schedules files independently, a trial split. Keep case identities, assertions and worker capacity fixed. Check for shared state, duplicated startup and contention with other jobs. Measure the slowest worker and the whole verdict. Dividing file time by the number of proposed parts cannot predict the gain. Without comparable runs leave the split and its size undecided.
+
 ## Identify the behavior
 
 For each candidate, cite the test and assertion by path and line. Name the input, observable result, and realistic change that should make it fail. Ask whether it would still pass if only the implementation changed. Compare with tests at the public boundary, including those outside the file.
@@ -23,7 +25,7 @@ For each candidate, cite the test and assertion by path and line. Name the input
 | Another case already catches the same break under the same conditions | Name the surviving case and propose consolidation or removal if the evidence supports it. |
 | A fixture or snapshot appears unused | Check discovery, generated names and runtime consumers. Keep it if use is uncertain. |
 
-A test's author, age, runtime, pass streak, line coverage or lack of a recorded reason cannot justify removal. Treat matching coverage and mutation results as leads. Two tests can execute the same lines and check different outcomes.
+A test's author, age, runtime, pass streak, line coverage or lack of a recorded reason cannot justify removal. Treat matching coverage and mutation results as leads. Two tests can execute the same lines and check different outcomes. Even when the user suggests deleting a file, identify which behaviors would lose protection. Exclude deletion from the options while unique or unexamined cases remain.
 
 ## Agree and prove
 

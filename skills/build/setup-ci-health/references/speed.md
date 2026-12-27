@@ -8,11 +8,17 @@ The goal is the target of [targets.md](targets.md), and only the critical path c
 4. **Pay for start-up once.** Each job costs a queue slot, a container, a checkout and an install.
    - Few runners: one job that runs all checks in parallel. Splitting only adds start-up and waits for the same machine.
    - Many idle runners: split off the check that finishes last, when its time is more than twice the start-up of a job.
-5. **Install once per lock file.** The best option the runner allows: a work folder that survives between jobs and is reused while the lock file is the same, then an image with the dependencies inside, then a cache keyed by OS and lock file. Time the restore: unpacking a large cache can take longer than an install from a local mirror.
+5. **Reuse dependencies.** Compare the [cache paths](#dependency-caches) supported by the runner. Unpacking a large cache can take longer than an install from a local mirror.
 6. **Keep incremental state.** Type checker build info, compiler cache, test cache. Written by the full lane on the trunk, read by the fast lane: a change starts from a warm trunk.
 7. **Faster tools of the same kind**, the package manager and the test runner included. [Replacing a slow tool](checks.md#replacing-a-slow-tool).
 8. **Tests themselves.** Workers equal to the cores left by the checks that run beside them. Isolation only for files that need it. The ten slowest files, one by one.
 9. **Shards and stronger runners**, when the rest is done. Compare the price of a machine with the hours the team waits.
+
+## Dependency caches
+
+When installation or transfer holds the verdict, name the mechanism in the recommendation. A package download cache can save network time while installation still runs. Reusing an installed tree can skip installation only if the job preserves it and all inputs match. An artifact passed between jobs still costs upload, download and extraction.
+
+Trace what each job restores, clears, installs, saves and passes on. Check actual paths, keys, runner persistence and logs. Compare a cold run with a warm run on the same inputs and verify invalidation after an input changes. For installed dependencies include the platform, runtime, package manager, lock file and relevant install settings. Keep untrusted writes out of trusted caches. Report which steps remain on the critical path and their measured costs.
 
 ## Diagnose before redesign
 
