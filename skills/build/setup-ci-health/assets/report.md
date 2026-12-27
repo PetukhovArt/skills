@@ -21,6 +21,13 @@ Keep comparable observations separate from estimates. Mark missing evidence and 
 |---|---|---|---|---|
 | Required tests (example) | Fail then pass | Verified | Scratch runs 41 and 42 | Complete |
 
+## Evidence for decisions
+
+- Map each publishing trigger to its product version, required jobs, build inputs, destination and evidence of delivery.
+- For each slow tool record old and candidate times, retained rules, gaps and the fallback. Identify the job that determines the verdict.
+- For scoped checks record the failing consumer, restored control, broad fallback and comparison cost.
+- Separate local or isolated trials from representative pipeline measurements. Record conditions, sample size, changed assumptions and any decision to revisit.
+
 ## Test suite audit
 
 Record the suites inventoried, cases inspected versus total, selection method and gaps. Separate setup and collection from test execution, and runner cost from verdict time. State when there are no supported changes.
@@ -35,6 +42,6 @@ Record the combined verification result and any agreed prevention rule. Omit thi
 
 - Health card link, metrics and reasons, approved thresholds and proof of updates
 - Legacy findings, comparison base and proof that new debt fails
-- Sentinel scope, trigger, runtime, authority, escalation, recovery and restart proof
+- Sentinel scope, trigger, host, unattended identity, authorized publisher, escalation recipient, destination, delivery proof, recovery and restart proof
 - Status, logs, stop, reconfiguration and rollback instructions
 - Outstanding maintainer requests and exact verification steps

@@ -8,11 +8,13 @@ When Node and the forge adapter can read CI runs and merged changes, save the ba
 node <skill>/scripts/stats.mjs --trunk <branch> --out <file outside the repo>
 ```
 
-Use the trunk from step 1. With no request runs, the script measures pushes to the trunk. Use `--workflow <file or pipeline name>` to isolate the verdict from releases. Restrict timing to required jobs with repeated `--job <exact name>` when the provider cannot identify optional jobs. For GitHub the adapter assumes jobs are required unless specified. For GitLab it uses the job’s allowed-failure flag. Include every required matrix variant. A missing required job leaves that verdict untimed. Runner cost still includes optional work. Keep the JSON intact for the [timing comparison](rollout.md#timing-comparison). Record the source, filters and window alongside it.
+Use the trunk from step 1. With no request runs, the script measures pushes to the trunk. Use `--workflow` to separate workflows. Repeat `--job <exact name>` for all required jobs and matrix variants when they differ from the run verdict. Check each group has the same required set. Missing or canceled jobs leave a selected verdict untimed. Unknown results are excluded from its red rate. Runner cost still includes optional work.
+
+Report the denominator, event and scope. Trunk failure and recovery metrics describe whole runs even with `--job`. Break down failures by job before attributing them to tests. Keep the JSON intact for the [timing comparison](rollout.md#timing-comparison). Record source, filters and window.
 
 If the script cannot collect a baseline, save the [manual measurements](platforms.md#other-forges) instead. With no accessible runs, time the checks locally and label the results local. Mark unavailable CI metrics and the evidence needed to measure them.
 
-For a timed verdict, [split the critical path](targets.md#1-split-the-critical-path) into losses and work. As a default, inspect three failed logs when more than a fifth of verdicts are red, or all available if fewer. This limits initial triage while checking for recurring delays. Adjust the sample for rare, expensive failures. Separate unrelated reds from changes that broke their own checks. Put a broken pipeline step or lost runner first in the plan.
+For a timed verdict, [split the critical path](targets.md#1-split-the-critical-path) into losses and work. For a dominant job, [account for idle time](speed.md#diagnose-before-redesign) before selecting a remedy. As a default, inspect three failed logs when more than a fifth of verdicts are red, or all available if fewer. This limits initial triage while checking for recurring delays. Adjust the sample for rare, expensive failures. Separate unrelated reds from changes that broke their own checks. Put a broken pipeline step or lost runner first in the plan.
 
 For red-to-green timing use the same event and stable workflow identity. Keep open failures visible. With per-commit pipeline names, indistinguishable unnamed pipelines or different job sets under the same name, verify the series manually or mark recovery timing unavailable.
 
@@ -22,7 +24,9 @@ Done when the baseline and its gaps are saved, every known part of the path is c
 
 Identify the product, architecture, toolchain, critical behavior, conventions and past regressions from code, docs and history. Use those findings to [design Health](health.md) and reduce repeat review work.
 
-Read the CI config and includes, hooks, task runner, lock files, branch rules, merge method and release flow. For each release triggered by a trunk push, record whether publishing can proceed while checks on that commit are red.
+Trace effective CI rules, includes, hooks, branch policies and release scripts. Map each publishing ref or tag pattern and trigger to its product version, consumers, required jobs, build, publication step and destination. Use project decisions and actual runs to establish the role of each branch. A development branch may ship the current release.
+
+Distinguish a permitted publish, an attempted publish and confirmed delivery. Trace dependencies and failure handling, including ignored copy errors. Check destination evidence for that revision before counting a delivery. With no read access record the job outcome only.
 
 Make one row per check with what it catches, where it runs, [how it follows the diff](checks.md#how-a-check-follows-the-diff), whole-repo time and typical diff time. Use the most recent merged change of median size or a named representative diff if history is missing. Take whole-repo times from CI logs where available. Run remaining measurements one at a time in a disposable checkout with publishing disabled.
 
@@ -57,3 +61,14 @@ Recommend parts before the interview. Adjust these starting points with evidence
 | Release gate | a release can publish while the checks on its commit are red | nothing |
 
 Done when each metric has today, safe and bold values, a hold decision or a documented gap. For each part record yes, no or the missing evidence that blocks a decision.
+
+### Before the interview
+
+Check the [handoff](../assets/report.md) against the job map. For each proposal show evidence, alternatives tried, the remaining risk and what would reverse it.
+
+- Account for every publishing trigger. Flag inconsistent job rules and missing evidence instead of inferring branch importance from a name.
+- For each expensive tool, record a measured alternative or the specific blocker. For import rules check the [language candidates](architecture.md#candidates), including existing installations, even when another job currently holds the verdict.
+- For each [scoped check](checks.md#how-a-check-follows-the-diff) verify a failure in a consumer. Keep uncertain coverage broad.
+- Recalculate the critical path and the slow tail after cheap fixes. Offer a simpler plan if the full suite now fits. Isolate runner changes, diff selection and application refactors as separate decisions.
+
+If an item is irrelevant, record why. If evidence is unavailable, state the gap and a safe fallback. Continue independent work. Do not make the user discover a missing comparison during the interview.

@@ -62,11 +62,11 @@ jobs:
 
 Without lanes the same works with the project's own CI workflow: add `workflow_call:` to its `on:`. If its `concurrency` group is a fixed name, put `${{ github.workflow }}` into it, or the called run and the ordinary one cancel each other.
 
-On GitLab put both jobs in one pipeline and give the publishing job `needs: [full-lane]`, substituting the existing check jobs for a pipeline without lanes. Ensure the checks run for every publishing trigger, including tags or trunk pushes.
+On GitLab add the required check jobs to the publishing job's existing `needs`. Preserve its build dependencies and artifact transfers. Match check rules to every publishing trigger, including tags. A missing or optional job cannot enforce the gate. Keep the build independent when only publication needs to wait.
 
 For a `diffOnly` check, verify the fast lane covered the change before merge. Account for direct pushes separately.
 
-On a scratch branch replace publishing with `echo`. Verify that a failing check blocks that step and correcting it lets the step run.
+Replace publication with a harmless stand-in on a scratch branch. For each distinct trigger verify that failed or missing required checks block publication, then confirm a passing run can read the expected artifact from the same commit.
 
 ## GitHub
 

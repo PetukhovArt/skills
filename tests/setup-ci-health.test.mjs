@@ -396,6 +396,24 @@ test('a project without pull requests is measured on pushes to the trunk', async
     assert.match(output, /Merge window.*2026-01-01.*2026-01-08/)
     assert.doesNotMatch(output, /last 28 days/)
     assert.equal(summary.verdictMedian, 40)
+    assert.deepEqual(window.trunkRuns, { push: { total: 2, red: 1 }, schedule: { total: 1, red: 0 } })
+    assert.match(output, /Trunk runs .+2026-01-05 to 2026-01-05.*push 1\/2 red.*schedule 0\/1 red/)
+    const measure = async name => {
+      const result = await run(root, 'stats.mjs', ['--trunk', 'main', '--job', name, '--out', 'saved/selected.json'], forge.env)
+      assert.equal(result.code, 0, result.output)
+      return JSON.parse(readFileSync(join(root, 'saved', 'selected.json'), 'utf8'))
+    }
+    const selected = await measure('unit')
+    const mixed = await run(root, 'stats.mjs', ['--trunk', 'main', '--job', 'unit', '--against', 'saved/before.json'], forge.env)
+    assert.equal(mixed.code, 0, mixed.output)
+    assert.match(mixed.output, /different scopes/i)
+    assert.doesNotMatch(mixed.output, /\| -100% \|/)
+    assert.deepEqual([selected.window.green, selected.summary.redShare, selected.summary.trunkRedShare], [2, 0, 1 / 3])
+    for (const name of ['mac', 'absent']) {
+      const incomplete = await measure(name)
+      assert.deepEqual([incomplete.window.green, incomplete.window.unknown, incomplete.summary.redShare], [0, 2, null])
+      assert.equal(incomplete.window.timed, 0)
+    }
     assert.equal(jobs.find(({ name }) => name === 'mac').median, null)
     assert.deepEqual(path.jobs.map(({ steps }) => steps), [[{ name: 'tests', seconds: 35 }]])
   } finally {

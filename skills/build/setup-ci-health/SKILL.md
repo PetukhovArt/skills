@@ -35,14 +35,16 @@ Follow [measurement, mapping and recommendations](references/assessment.md). Use
 
 Always [audit the existing test suite](references/test-deslop.md) during pipeline assessment, even for fast CI and targeted edits. Record cost, unique protection and any gaps before recommending changes.
 
+Before the first recommendation, [check the evidence](references/assessment.md#before-the-interview). Resolve facts with safe probes first. If a probe needs permission, ask just for that permission. Keep unverified options conditional and state what would settle them.
+
 ## 5. Ask
 
-The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Wait for an explicit answer. Use the [interview format and example](assets/interview.md) when a choice is open. Handle clarification before advancing.
+The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Wait for an explicit answer. Use the [interview format and example](assets/interview.md) when a choice is open. Handle clarification before advancing. Put any gap that could reverse a recommendation in the question itself. Reopen dependent choices when new measurements invalidate their premise.
 
 Possible branches to explore individually, only when in scope:
 
 - What may leave the wait for a change: builds, other operating systems, benchmarks, end-to-end tests. The price is that a break is found after the merge.
-- For a release from the trunk, recommend waiting for checks on that commit. Explain the risk of publishing immediately.
+- For each publishing trigger distinguish building an artifact from making it available. Recommend gating publication on the required checks for that commit. Explain the impact on each delivery path.
 - [Sentinel setup](references/sentinel-setup.md) including trigger, host, authority and escalation.
 - Which specific test changes to approve, if any. Present the evidence first. Ask separately about preventing future duplicates.
 - [Health](references/health.md) metrics, custom rules and optional presentation. Also confirm any proposed changes to AI review or agent instructions.

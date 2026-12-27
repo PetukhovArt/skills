@@ -22,7 +22,7 @@ What stays is **work**: the checks this diff can break, each with the fastest to
 
 `floor = remaining setup + longest required chain of checks on the diff`. Include checkout, install and any unavoidable waits in setup. For independent checks running in parallel, take the longest one. When they share too few cores, measure them together.
 
-Do it for each kind of change that is common here, since one number hides the difference: group the merged changes of the window by what they would trigger (documents only, a few tests, most of the tests, everything) and write the share of each group. When more than one change in twenty triggers most of the checks, that group holds the p95: look for the reason, a file everything imports, a knot of import cycles, a config that changes with each feature. That reason is a loss too, with its own slice in the plan.
+Do it for each kind of change that is common here, since one number hides the difference: group the merged changes of the window by what they would trigger (documents only, a few tests, most of the tests, everything) and write the share of each group. If more than one change in twenty triggers broad checks, account for those changes in the p95 estimate. Verify their actual timings before blaming imports or proposing an application refactor. Do not predict a time below the mandatory full run for that tail without a measured way to shorten it.
 
 Every number in the sum is measured on this repo or carries the word "estimate" and the run that would settle it.
 

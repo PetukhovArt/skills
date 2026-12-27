@@ -50,23 +50,27 @@ For a tool with rules follow the six steps. For the others the first two become 
 1. **Sort the rules that are on**, from the resolved config and not from the file, into four piles: the new tool has it; formatting, which goes to a formatter or away; nobody needs it; and **lost**. Use the migration command of the new tool when it has one, and read what it skipped.
 2. **Look at the lost pile rule by rule.** How often did it fire in the repo, does another tool of the project cover it (type checker, architecture checker), can the new one load it as a plugin. A framework's templates are the usual gap.
 3. **Measure both on the same files.** A tool that failed on its config also finishes in no time: check the number of files and rules it reports, and that its exclusions are the old ones. A migration can drop the exclusions and the settings of plugins.
-4. **Compare the findings.** For up to three important rules shared by both tools, plant one violation per rule and verify that both catch it. Handle new findings separately.
-5. **Recommend an outcome.** Replace fully when all required behavior survives or the user explicitly retires each lost rule. Split coverage when the old tool still enforces a few unique rules. Keep the old tool alone when its unique behavior is essential and splitting brings no benefit.
+4. **Compare the findings.** Match findings by location, rule intent and severity. Explain mismatches, including path resolution and exclusions. Plant failures for each distinct rule family and a valid control. Test whether a suppression can bypass a required rule. Passing these probes alone cannot establish parity.
+5. **Recommend an outcome.** Before retiring a tool, verify required rule coverage, baseline behavior, distribution through the approved registry and execution on a representative runner. With gaps propose a shadow trial and keep the original gate. Replace fully when all required behavior survives or the user explicitly retires each lost rule. Split coverage when the old tool still enforces a few unique rules. Keep the old tool alone when its unique behavior is essential and splitting brings no benefit.
 6. **After plan approval, apply that outcome.** For full replacement, remove the old packages, plugins, configs, scripts, hook, editor settings, CI step and obsolete suppressions in the migration. For split coverage, run the new tool on changes and keep the old one for its unique rules in the full lane or existing pipeline. Verify both sets with planted violations. For retention, leave the original setup in place.
 
 Show the user one line per tool: old time, new time, what is kept, what is lost by name, and what it does to the wait for a change. When that is nothing, say so.
 
 ## How a check follows the diff
 
-Ask the installed tool in this order and take the first yes:
+Choose the narrowest scope that preserves the behavior. A file list is safe for independent checks. For type, dependency and integration checks verify the dependency closure before accepting a shortcut.
 
 1. **Does it accept a list of files and judge each one alone** (formatters, most linters)? `{files}` with `perFile: true`: deletions do not matter.
 2. **Can it compare with a commit, or keep a baseline of old findings?** `{base}`, or the baseline file, which then belongs in `protected`.
 3. **Does the build tool know what depends on what?** Its "affected" command. A deleted file runs the whole set.
-4. **Does it keep a cache between runs** (compilers, type checkers, many test runners)? Always the whole command; the full lane writes the cache, the fast lane reads it.
+4. **Can it reuse incremental state?** Compare a cached full command with a dependency-aware scope. Keep a full fallback when selection cannot be trusted.
 5. **None of these.** One check per component, each with the `when` globs of its folder and of the folders it uses. When even that is over the budget: the full lane.
 
-The last one needs nothing from the tool, so any project can follow the diff at least by component. A command that needs a map from files to components goes into a small project script.
+For type checking, include transitive consumers through re-exports, aliases and generated declarations. Use the project's resolver or build graph. A direct-import scan is only a timing probe. Widen on uncertain edges, removed files, shared declarations and configuration changes.
+
+Prove the scope on a scratch chain: a module exports a number, an intermediate file re-exports it and an unchanged consumer requires a number. Change only the original value to a string without renaming it. Both the reference and candidate must report the consumer error and pass after restoration. Check process status and diagnostics. Missing output or a timeout is inconclusive. When comparing against old debt, time both revisions and include selection overhead.
+
+Component selection needs no special tool support. A command that needs a map from files to components goes into a small project script.
 
 **Old violations.** Apply the no-new-debt rule below to each check with legacy findings.
 
@@ -95,7 +99,7 @@ A list to hold the project against, not a list to install.
 
 | Kind | Catches | On a diff |
 |---|---|---|
-| Compile or type check | code that cannot work | whole, with a cache |
+| Compile or type check | code that cannot work | verified transitive scope or cached full check |
 | Lint and format | traps of the language, style noise in review | changed files |
 | Tests | changed behavior | tests that depend on the change |
 | Architecture | dependencies across layers, cycles, reaching past a public entry | changed files and what depends on them |

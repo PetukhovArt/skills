@@ -14,7 +14,7 @@ node stats.mjs --trunk <branch> [options]
   --out <file>        save the numbers as JSON, for a later --against
   --against <file>    show the change since that file
   --workflow <name>   one workflow file (GitHub) or pipeline name (GitLab)
-  --job <name>        required job for verdict timing (repeat for more). Runner cost includes all jobs.
+  --job <name>        required job for verdict and timing (repeat for more). Trunk run status stays unfiltered by job.
   --last <n>          commits to read, 100 by default, fewer when each starts many workflows
   --since, --until    ISO dates that bound the window
 
@@ -107,27 +107,35 @@ export const redSpells = runs => {
 export const toVerdicts = (commits, required = []) => {
   return commits
     .map(runs => {
-      const jobs = runs.flatMap(run => run.jobs).filter(job => job.finishedAt && job.state !== 'skipped')
-      const isRequired = job => required.length ? required.includes(job.name) : job.blocking !== false
-      const gates = jobs.filter(isRequired)
-      const complete = gates.length && required.every(name => gates.some(job => job.name === name))
+      const all = runs.flatMap(run => run.jobs)
+      const jobs = all.filter(job => job.finishedAt && job.state !== 'skipped')
+      const selected = all.filter(job => required.includes(job.name))
+      const known = required.every(name => selected.some(job => job.name === name))
+        && selected.every(job => ['green', 'red'].includes(job.state))
+      const gates = jobs.filter(job => required.length ? selected.includes(job) : job.blocking !== false)
+      const complete = gates.length && known && (!required.length || selected.length === gates.length)
+      let green = runs.every(run => run.state === 'green')
+      if (required.length) {
+        green = known ? true : null
+        if (selected.some(job => job.state === 'red')) green = false
+      }
       const sources = runs.filter(run => run.jobs.some(job => gates.includes(job)))
       const started = Math.min(...(sources.length ? sources : runs).map(run => Date.parse(run.createdAt)))
       const last = complete && [...gates].sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt))[0]
       const reran = sources.some(run => run.reran) || gates.some(job => job.retriedGreen)
       return {
         createdAt: new Date(started).toISOString(),
-        green: runs.every(run => run.state === 'green'),
+        green,
         reran,
         seconds: last && !reran ? (Date.parse(last.finishedAt) - started) / 1000 : null,
         queued: complete ? Math.max(...gates.map(job => job.queued ?? 0)) : null,
-        runnerSeconds: sum(jobs.map(job => job.seconds)),
+        runnerSeconds: jobs.length ? sum(jobs.map(job => job.seconds)) : null,
         holder: last ? holderOf(gates).name : null,
         gates,
         jobs,
       }
     })
-    .filter(verdict => verdict.jobs.length)
+    .filter(verdict => required.length || verdict.jobs.length)
 }
 
 const jobTable = verdicts => {
@@ -215,9 +223,9 @@ const ROWS = [
   ['Green verdicts only, median', 'greenMedian', time],
   ['Longest queue before a job, median', 'queueMedian', time],
   ['Runner time per verdict, median', 'runnerMedian', time],
-  ['Red verdicts', 'redShare', percent],
+  ['Red verdicts among known results', 'redShare', percent],
   ['Rerun before the verdict (flake signal)', 'rerunShare', percent],
-  ['Red runs on the trunk', 'trunkRedShare', percent],
+  ['Red trunk runs across all jobs', 'trunkRedShare', percent],
   ['Hours from a red trunk run to the next green one, median', 'trunkRedHours', decimal],
   ['Merges per working day', 'mergesPerDay', decimal],
   ['Hours a change stays open, median', 'openHours', decimal],
@@ -231,10 +239,23 @@ const shift = (before, after) => {
 
 const SOURCES = { changes: 'pull or merge requests', pushes: 'pushes to the trunk' }
 
-const span = ({ source, verdicts, green, timed, from, to }) =>
-  `${verdicts} verdicts on ${SOURCES[source]} (${green} green, ${timed} timed without a rerun), ${from} to ${to}`
+const span = ({ source, verdicts, green, unknown = 0, timed, from, to, required, trunkRuns, trunkWindow }) => {
+  const scope = required?.length ? 'Required jobs: ' + required.join(', ') : 'Overall run verdicts'
+  const counts = Object.entries(trunkRuns ?? {}).filter(([, run]) => run.total)
+    .map(([event, run]) => `${event} ${run.red}/${run.total} red`)
+  const range = trunkWindow ? `, ${trunkWindow.from} to ${trunkWindow.to}` : ''
+  const trunk = counts.length ? `. Trunk runs (all jobs${range}): ${counts.join(', ')}` : ''
+  return `${verdicts} verdicts on ${SOURCES[source]} (${green} green, ${unknown} unknown, ${timed} timed without a rerun), ${from} to ${to}. ${scope}${trunk}`
+}
+
+const scopeOf = ({ repo, window }) => JSON.stringify([
+  repo, window.source, window.trunk, window.workflow, [...new Set(window.required ?? [])].sort(),
+])
 
 const warnings = (now, before) => [
+  ...(now.window.unknown
+    ? ['Missing, skipped, canceled or unfinished required jobs leave results unknown unless a required job already failed. Check suite selection.']
+    : []),
   ...(now.redSince?.length
     ? [
         `At the end of this window the last trunk run is red in ${now.redSince.length} workflow(s), the oldest since ${day(now.redSince[0])}. That time is not in the hours above.`,
@@ -246,8 +267,8 @@ const warnings = (now, before) => [
   ...(now.window.source === 'pushes'
     ? ['No request runs were found, so these are pushes to the trunk. Leave out release runs with `--workflow`.']
     : []),
-  ...(before && before.window.source !== now.window.source
-    ? ['Before and after come from different kinds of runs, so the change column compares unlike things.']
+  ...(before && scopeOf(before) !== scopeOf(now)
+    ? ['Different scopes or missing baseline selectors. Changes omitted. Match repository, source, trunk, workflow and required jobs.']
     : []),
 ]
 
@@ -265,7 +286,7 @@ const summaryTable = (now, before) =>
         '|---|---|---|---|',
         ...ROWS.map(([label, key, format]) => {
           const [was, is] = [before.summary[key], now.summary[key]]
-          return `| ${label} | ${format(was)} | ${format(is)} | ${shift(was, is)} |`
+          return `| ${label} | ${format(was)} | ${format(is)} | ${scopeOf(before) === scopeOf(now) ? shift(was, is) : ''} |`
         }),
       ]
     : [
@@ -372,17 +393,30 @@ const collect = async ({ trunk, workflow: name, required, limit, since, until })
   const dates = verdicts.map(verdict => verdict.createdAt).sort()
   const settled = trunkRuns.filter(inWindow).filter(run =>
     ['green', 'red'].includes(run.state) && ['push', 'schedule'].includes(run.event))
+  const trunkDates = settled.map(run => run.createdAt).sort()
+  const trunkCounts = { push: { total: 0, red: 0 }, schedule: { total: 0, red: 0 } }
+  for (const run of settled) {
+    trunkCounts[run.event].total++
+    if (run.state === 'red') trunkCounts[run.event].red++
+  }
   const flow = mergeFlow(merges, { since, until })
   const spells = redSpells(settled)
   const greens = verdicts.filter(verdict => verdict.green)
+  const reds = verdicts.filter(verdict => verdict.green === false).length
+  const known = greens.length + reds
   const waits = verdicts.map(verdict => verdict.seconds)
   const jobs = jobTable(verdicts)
   return {
     repo: forge.repo,
     window: {
       source: onChanges.length ? 'changes' : 'pushes',
+      trunk,
+      workflow: name,
       mergeWindow: flow.window,
       required,
+      trunkRuns: trunkCounts,
+      trunkWindow: trunkDates.length ? { from: day(trunkDates[0]), to: day(trunkDates.at(-1)) } : null,
+      unknown: verdicts.length - known,
       verdicts: verdicts.length,
       green: greens.length,
       timed: waits.filter(wait => !missing(wait)).length,
@@ -395,7 +429,7 @@ const collect = async ({ trunk, workflow: name, required, limit, since, until })
       greenMedian: median(greens.map(verdict => verdict.seconds)),
       queueMedian: median(verdicts.map(verdict => verdict.queued)),
       runnerMedian: median(verdicts.map(verdict => verdict.runnerSeconds)),
-      redShare: share(verdicts.length - greens.length, verdicts.length),
+      redShare: share(reds, known),
       rerunShare: share(verdicts.filter(verdict => verdict.reran).length, verdicts.length),
       trunkRedShare: share(settled.filter(run => run.state === 'red').length, settled.length),
       trunkRedHours: median(spells.hours),

@@ -14,6 +14,14 @@ The goal is the target of [targets.md](targets.md), and only the critical path c
 8. **Tests themselves.** Workers equal to the cores left by the checks that run beside them. Isolation only for files that need it. The ten slowest files, one by one.
 9. **Shards and stronger runners**, when the rest is done. Compare the price of a machine with the hours the team waits.
 
+## Diagnose before redesign
+
+For a dominant job, compare wall time with the timeline of active work. Inspect gaps before the first case, between files and after the last result. Check CPU use, memory pressure and competing jobs where available. Low utilization can mean downloads, retries, locks, timeouts or a single slow file. Trace an actual wait to its command or dependency. Do not infer the cause from core count or summed worker times.
+
+Test the smallest fix on the unchanged full workload first. Keep revision, runner class, job image, dependency state, concurrency and cache conditions comparable. Vary one factor at a time. Verify the same files and assertions still run. Report sample size and any overlap with other jobs.
+
+A stripped pipeline or local probe can isolate a cause. Label it in the answer and list omitted jobs. Before claiming a faster verdict, verify on a representative request pipeline with normal competing work and publishing disabled. Report job time and total wait separately. Revisit proposals that change code or reduce pre-merge coverage only if the new bottleneck warrants them.
+
 ## Traps
 
 - **Two checks that each take all cores** are slower together than one after another. Give each a worker limit.
