@@ -2,9 +2,20 @@
 
 Project, product, approved scope, branch, revision and evidence links
 
-Decisions, reasons, owner approvals, baseline file, filters and outstanding questions
+Baseline file, filters and current phase. Replace illustrative rows with observed data.
 
-Replace the illustrative rows with observed data before handoff.
+## Decisions
+
+Keep one current row per decision. Link the evidence instead of maintaining separate decision lists in experiment notes. Record the next question number and topic here when pausing.
+
+| Question and scope | Status | Answer and limit of approval | Evidence or next action |
+|---|---|---|---|
+| Q2, import checker (example) | Probe complete | Compare tools only | Q3, decide whether to switch after comparing rule coverage |
+| Q4, unit tests on requests (example) | Revisit | Previously selected affected tests | Full run got faster. Compare under normal runner load. |
+
+Record plan approval separately with revision and authorized changes. Mark superseded choices so they cannot trigger work.
+
+## Measurements
 
 | Measure | Before | Target | Observed | Source, sample size and limits |
 |---|---|---|---|---|

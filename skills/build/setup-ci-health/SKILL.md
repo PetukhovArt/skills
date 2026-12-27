@@ -11,7 +11,7 @@ disable-model-invocation: true
 - **Health** shows the checks and quality metrics behind a score from 0 to 10 on each pull or merge request.
 - **Sentinel** watches required branch checks, alerts a person or verifies a repair within agreed permissions.
 
-Deliver one verified CI setup for the agreed scope. Use the [handoff](assets/report.md) as the plan and evidence record. Keep it outside the repo unless the team has a place for it. Track each change, approvals, proof, gaps and resumption steps there. The team owns ongoing operation. Keep Sentinel as a selectable part of this setup so it shares the same branch rules, checks and handoff. Include the Health card in every pipeline rollout. If the user declines a required change, leave it pending and keep the existing pipeline intact.
+Deliver one verified CI setup for the agreed scope. Use a single [plan and handoff](assets/report.md) outside the repo unless the team has a place for it. Link measurements and probes there. Keep current decisions, approvals and the next open question only in the plan. The team owns ongoing operation. Keep Sentinel as a selectable part of this setup so it shares the same branch rules, checks and handoff. Include the Health card in every pipeline rollout. If the user declines a required change, leave it pending and keep the existing pipeline intact.
 
 **Route by the user's request before discovery.** For Sentinel alone on existing CI, check only the access its integration needs. Follow [Sentinel setup](references/sentinel-setup.md), use the [interview rules](#5-ask) for open decisions and finish with the same handoff. Skip timing, test cleanup, Health and lane changes. Otherwise start below.
 
@@ -39,7 +39,7 @@ Before the first recommendation, [check the evidence](references/assessment.md#b
 
 ## 5. Ask
 
-The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Name the check or action, the trigger and the choice in the question itself. Follow the [interview format](assets/interview.md), state any gap that could reverse the recommendation and wait for an explicit answer. Clarification keeps the same question open.
+The user decides scope and permissions. Ask **exactly one question about one decision per turn**. Name the check or action, the trigger and the choice in the question itself. Follow the [interview format](assets/interview.md), state any gap that could reverse the recommendation and wait for an explicit answer. Clarification keeps the same question open. Before advancing, update the plan with exactly what the reply settled. On resume reconcile the plan with the latest answers and probe results before asking again.
 
 Possible branches to explore individually, only when in scope:
 
@@ -56,7 +56,7 @@ If the user chooses **Stop**, provide any saved evidence path and end immediatel
 
 Otherwise close with **Settled** (each choice and a one-line reason, marking defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include the other targets, budget, schedule, [health report](references/health.md) without a minimum and code owners where relevant. Pause if a decision in scope is still open.
 
-Carry the settled choices into the plan. Implementation needs a separate go on that plan.
+Summarize the current plan for approval. Permission to run a probe covers only that experiment. Implementation needs separate approval.
 
 ## 6 to 8. Plan, approve and implement
 
