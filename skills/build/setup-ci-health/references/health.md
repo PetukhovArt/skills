@@ -64,7 +64,9 @@ With two lines, `ui/a.snap` and `ui/b.snap`, this metric alone costs two points.
 - `count`: a pattern; the value is the number of output lines that match it.
 - `good` and `bad` work both ways: coverage has `"good": 80, "bad": 50`.
 
-Calibrate `good` and `bad` on the last 20 merged changes. Set `good` to what the better half reaches and `bad` to the worst result the team would send back. Use available history only and label thresholds provisional for small samples. Prefer diff metrics for the fast lane and whole-repo metrics for the full lane.
+Calibrate on the last 20 merged changes or the available sample. Report how many changes the metric applied to and how many had findings. Use the better half as a starting point for `good`. Anchor `bad` to a result the team considers unacceptable. The worst observed value alone cannot establish that threshold. Show the effect on representative changes and label sparse estimates provisional. Keep the metric unscored if the evidence cannot distinguish the two thresholds.
+
+When findings cluster in one scope, such as tests, inspect examples before excluding it. Compare actionable findings and false alarms across scopes. Show what a narrower filter would miss and how it changes scores on the same requests. Ask before changing scoring scope. Excluding a finding from scoring does not disable the underlying check. Prefer diff metrics for the fast lane and whole-repo metrics for the full lane.
 
 ## Publish and verify
 

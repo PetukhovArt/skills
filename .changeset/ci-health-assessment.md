@@ -21,3 +21,5 @@ Ground Health proposals in project standards, review threads and incident histor
 Evaluate false blocks per rule and avoid inferring test coverage from commit labels or changed files. Preview Health rows and their effects before approval. Name grouped checks by behavior and distinguish unscored trials from penalties and gates. Keep separate interview decisions open until each is resolved.
 
 Probe recurring duplication across changed and unchanged files. Check Health results for repeatability under controlled inputs. Account for floating dependencies and map applicable project standards to current and planned checks before requesting approval.
+
+Calibrate Health penalties against actionable findings. Review evidence for scope exclusions before changing what counts toward the score.
