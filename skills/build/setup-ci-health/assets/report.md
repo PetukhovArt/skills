@@ -49,6 +49,7 @@ Record sources inspected, scope, missing access and unanswered questions. Link d
 
 - Map each publishing trigger to its product version, required jobs, build inputs, destination and evidence of delivery.
 - For each slow tool record the trigger, files and rule families checked, matched timings, verified replacements, gaps and fallback. Separate local hook time from CI verdict time.
+- For grouped Health rows list each rule by name, the behavior it checks, evidence and agreed effect on the verdict or score. Reconcile group counts with the list and flag unapproved rules separately.
 - For scoped checks record the failing consumer, restored control, broad fallback and comparison cost.
 - Separate local or isolated trials from representative pipeline measurements. Record conditions, sample size, changed assumptions and any decision to revisit.
 

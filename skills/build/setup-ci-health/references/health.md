@@ -12,6 +12,10 @@ Before requesting approval, preview the card in the interview. Show each row, it
 
 Keep proposed rows outside the agreed preview or mark them inline as proposed and exclude them from the total. Show what an addition would change separately. Approval of the layout leaves new checks, weights and gates undecided.
 
+Name checks by the failure they detect. Replace labels like "custom rules" with concrete names such as "leaked subscriptions". For a large set, group rules by behavior and enforcement, show the count and link or expand the exact rule list. Keep failures visible with the rule, location and corrective action. A compact summary may collapse passing rows.
+
+Separate required checks, scored metrics and unscored trials even within one group. With the bundled runner a trial uses `report: true` without `metric`. Show a failing and a passing example when the distinction matters. Verify the proposed format is supported before promising it.
+
 Map [project evidence](checks.md#project-evidence) to existing protection, proposed gates, advisory metrics or manual review. Explain significant omissions. A historical prevention rate belongs in the setup report unless it gives the author an action on this change.
 
 Name the proposed metrics in the question and options. When the choice concerns one addition, ask about that addition alone. For example, "Should the request card flag new duplicate code alongside lint findings and import cycle growth?" Keep an unmeasured candidate in a trial until its value and false positives are known.
