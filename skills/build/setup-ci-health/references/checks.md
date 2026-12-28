@@ -87,6 +87,8 @@ Before proposing checks or metrics, record the scope, links, findings and missin
 - [Review discussions](#review-work), including resolved threads. Separate repeated requests from individual high-impact defects.
 - Issues, incident reports, reverts, hotfixes, regression tests and fixes in version history. Link related records to one incident. Verify the failure against the change or report before counting it. A commit title alone is a lead.
 
+Reconcile each applicable written rule with its current enforcement point and planned outcome. Include rules that stay in review, lack a reliable check or would lose coverage when a tool is removed. Link overlapping sources to one rule. Summarize counts in the interview and keep the complete mapping in the plan. Examples alone cannot establish full coverage. Record omissions and reasons without automatically adding every standard to Health.
+
 Use the requested history window. For a full audit follow pagination and include older incidents beyond the review sample. Otherwise state the window, selection method and limits. Keep unavailable history distinct from a search with no findings.
 
 For each recurring or severe failure identify the invariant that broke. Prefer an existing type constraint, lint rule or build check, then a focused regression test or project-native rule. Avoid matching a historical file name or one literal example. Keep contextual decisions with reviewers. Prioritize unique incidents covered, severity, review time saved and cost on the critical path.
