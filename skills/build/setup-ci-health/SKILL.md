@@ -62,9 +62,13 @@ Before closing, reconcile the plan with the [assessment](references/assessment.m
 
 Match every policy change to an explicit answer or delegation. Summarize **Settled** (each choice and reason, marking implementation defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include applicable targets, budget, schedule, Health scoring policy and code owners. Resolve any open decision in scope before asking for implementation approval.
 
-Summarize the current plan for approval. Permission to run a probe covers only that experiment. Implementation needs separate approval.
-
 ## 6 to 8. Plan, approve and implement
+
+**6. Prepare the plan before requesting implementation.** For existing pipelines list the [targeted edits](references/platforms.md#targeted-edits). For new lanes prepare the [draft configuration](references/rollout.md#6-plan). For speed changes in either path, map each check to its command, trigger, time and fallback. Measure the selected checks together on a representative change, including setup and contention. If a probe needs permission, ask only for that probe. Label unavailable timings as estimates and resolve any gap that could change the selected approach.
+
+Reconcile the shared plan with the latest answers and evidence. Show the Health preview with pending calibration identified and include the [deployment decisions](references/sentinel-setup.md#agree-on-deployment) for any selected Sentinel. Separate evidence already collected from tests to run during rollout. Keep unverified rules in a trial. Present the plan and ask for explicit approval of the named changes before editing the project.
+
+**7 and 8. Implement and verify the approved scope.**
 
 - **Existing pipeline.** Follow [targeted edits](references/platforms.md#targeted-edits) with the project's jobs.
 - **New lanes.** Follow [plan, build and proof](references/rollout.md) using the [configuration template](assets/lanes.example.json). For Node copy [lanes.mjs](scripts/lanes.mjs) and [forge.mjs](scripts/forge.mjs). For a port run [conformance](scripts/conformance.mjs). Adapt [GitHub fast](assets/github/fast-lane.yml), [GitHub full](assets/github/full-lane.yml) or [GitLab lanes](assets/gitlab/lanes.yml). Address measured [speed losses](references/speed.md) first.
