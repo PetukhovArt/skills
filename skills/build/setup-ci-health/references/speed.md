@@ -30,6 +30,8 @@ For a dominant job, compare wall time with the timeline of active work. Inspect 
 
 Test the smallest fix on the unchanged full workload first. Keep revision, runner class, job image, dependency state, concurrency and cache conditions comparable. Vary one factor at a time. Verify the same files and assertions still run. Report sample size and any overlap with other jobs.
 
+To measure test selection, pair the full and affected suites on the same change with the same competing checks. Compare only matched changes when a follow-up trial covers fewer revisions. Measure a file split at the original worker count before changing concurrency. Similar durations alone cannot identify the slow file. Check its actual finish time against the last worker.
+
 A stripped pipeline or local probe can isolate a cause. Label it in the answer and list omitted jobs. Before claiming a faster verdict, verify on a representative request pipeline with normal competing work and publishing disabled. Report job time and total wait separately. Revisit proposals that change code or reduce pre-merge coverage only if the new bottleneck warrants them.
 
 ## Traps

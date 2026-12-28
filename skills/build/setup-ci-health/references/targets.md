@@ -39,6 +39,8 @@ An example with invented numbers: a change waits 14 min, of which 1 min queue, 3
 
 Record the selected target with its start and end events, limit, statistic and covered changes. Clarify material ambiguity before ranking options. Measure a whole pipeline through completion if requested, including work after the merge verdict. Never silently narrow "every request" to typical changes or substitute a median for p95. Show broad changes in the original population even when proposing a separate limit.
 
+For a per-request limit report confirmed hits, confirmed misses and unknowns. A measured required step inside the target window can prove a miss on its own. A short step cannot prove a hit without the complete elapsed time. For example, 90 seconds of tests plus about 20 seconds of setup leaves a target under 120 seconds unverified if queue and completion times are missing. Report job failures separately from timing, even when every test passed.
+
 Plan against the target the user selects. For each slice state how many seconds it should save and what happens if it falls short. Follow the [timing comparison](rollout.md#timing-comparison).
 
 **Without an explicit speed target**, suggest holding when the wait is already under two minutes at p95 (people still wait for it instead of starting something else), or when the time saved in a month (merges x verdicts per change x minutes) is less than the work costs. Then today's number is the target, and "keep it" is the whole plan for that metric. Judge each metric alone: a fast pipeline can still have a trunk that stays red for days.

@@ -23,3 +23,5 @@ Evaluate false blocks per rule and avoid inferring test coverage from commit lab
 Probe recurring duplication across changed and unchanged files. Check Health results for repeatability under controlled inputs. Account for floating dependencies and map applicable project standards to current and planned checks before requesting approval.
 
 Calibrate Health penalties against actionable findings. Review evidence for scope exclusions before changing what counts toward the score.
+
+Distinguish confirmed CI time limits from incomplete measurements and compare full and affected tests on matched changes.
