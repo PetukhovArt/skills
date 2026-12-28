@@ -167,6 +167,9 @@ test('a red check fails the lane, a report check only costs health', async () =>
   const card = readFileSync(join(root, 'reports/lanes.md'), 'utf8')
   assert.doesNotMatch(card, /PetukhovArt\/skills/)
   assert.match(card, /🟢 Passed.*Health 2\.5 \/ 10 \(advisory\)/)
+  assert.match(card, /<summary>🟡 warnings.*2 \(5\.0 \/ 10\).*-2\.5 pts<\/summary>/)
+  assert.match(card, /good 0 · bad 4 · weight 1/)
+  assert.match(card, /gone.*no data.*-5\.0/)
   assert.equal(byName(root).gone.metric.value, null)
 
   write(root, { 'any.txt': '1' })
@@ -175,6 +178,11 @@ test('a red check fails the lane, a report check only costs health', async () =>
   assert.match(fast.output, /LANES_RED \["gate"\]/)
   assert.equal(report(root).health, 0)
   assert.match(fast.output, /🔴 Failed.*Health 0\.0 \/ 10 \(advisory\)/)
+  const failed = readFileSync(join(root, 'reports/lanes.md'), 'utf8')
+  assert.match(failed, /🔴 gate.*required.*failed/)
+  assert.match(failed, /🟡 warnings.*5\.0 \/ 10/)
+  assert.match(failed, /🟡 gone.*no data/)
+  assert.doesNotMatch(failed, /warnings.*-2\.5|gone.*-5\.0/)
 })
 
 test('a config that would check less than it says is refused', async () => {

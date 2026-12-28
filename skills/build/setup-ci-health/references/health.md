@@ -12,7 +12,9 @@ Before requesting approval, preview the card in the interview. Show each row, it
 
 Keep proposed rows outside the agreed preview or mark them inline as proposed and exclude them from the total. Show what an addition would change separately. Approval of the layout leaves new checks, weights and gates undecided.
 
-Name checks by the failure they detect. Replace labels like "custom rules" with concrete names such as "leaked subscriptions". For a large set, group rules by behavior and enforcement, show the count and link or expand the exact rule list. Keep failures visible with the rule, location and corrective action. A compact summary may collapse passing rows.
+Name checks by the failure they detect. Replace labels like "custom rules" with concrete names such as "leaked subscriptions". Start with one compact line per check or metric. Put timing, scope and scoring details behind each line. For a large set, group rules by behavior and enforcement, show the count and link or expand the exact rule list. Keep failures visible with the rule, location and corrective action.
+
+A request to simplify the card changes presentation only. Preserve each rule's trigger, blocking status, weight and thresholds. When grouping by topic, use one summary per topic with findings first and the rule list below. For mixed groups show required failures and scored deductions separately. Sum existing deductions once. Combining raw counts or averaging ratings can change the total. Compare verdicts and scores on the same inputs before and after the layout change. Ask separately about any policy change and about starting implementation.
 
 Separate required checks, scored metrics and unscored trials even within one group. With the bundled runner a trial uses `report: true` without `metric`. Show a failing and a passing example when the distinction matters. Verify the proposed format is supported before promising it.
 
@@ -35,6 +37,8 @@ When coverage is unclear, offer a choice such as "Should the card ask how the au
 - the score goes from 1 at `good` to 0 at `bad`, in a straight line;
 - a metric whose tool printed no number, or failed without a counted line, shows "no data" and scores 0. A failed tool that still printed a number is believed, because many tools fail on a finding;
 - a metric whose check was skipped is left out.
+
+The row rating is the normalized score multiplied by 10. Show the observed value separately from the rating and the weighted deduction. A failed gate overrides the total, so retain individual ratings and missing-data warnings without claiming additional deductions. Gates without a metric show pass or fail.
 
 ## A gate or a metric
 
@@ -70,4 +74,4 @@ Use the forge API through its authenticated client (such as `gh api` or `glab ap
 
 Run the publisher even after failure. Keep credentials and publisher code outside untrusted execution. For forks or restricted branches, configure a trusted provider integration that verifies repository, request, SHA and artifact origin. Treat reports as untrusted data. If no safe writer is available, expose the same card in the request's native check summary where supported, retain the artifact and [hand off](sentinel-setup.md#handoff) missing permissions. An artifact alone leaves publication pending.
 
-On a scratch request, verify a known bad result, its cost or gate, correction in the same card, and the missing-report path. Check an older run cannot overwrite the current result. Keep the previous protections throughout.
+On a scratch request, verify a known bad result, its cost or gate, correction in the same card, and the missing-report path. Check expansion in the destination. If disclosures are unsupported, keep the same summaries in plain Markdown with details below or linked. Check an older run cannot overwrite the current result. Keep the previous protections throughout.

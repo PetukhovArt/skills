@@ -20,6 +20,8 @@ When the user asks what a question means, walk through one concrete change in pl
 
 Apply a changed priority only to the trade-off it addresses. If the user no longer cares about style, separate formatting from checks for defects. Where removing a tool would shift a check to review, put that consequence in the question. For example, "Keep the pre-commit check for unintended writes to shared data, or ask reviewers to catch them manually?"
 
+Treat a card mockup as layout feedback. Keep agreed rules even when the example omits them. Approval of a preview alone does not authorize implementation, publishing a branch or opening a change request.
+
 If a reply raises other issues but skips the question, answer those issues and return to the same decision. When a user declines an optional rule, omit it entirely, including any warning or penalty. If they defer, preserve current behavior and record what remains open. Never select a recommendation because the user did not answer.
 
 "Check first" permits the check. If the user explicitly says "replace it if these checks pass", record the conditions and attach the results. Otherwise present the results and ask whether to replace, split or retain. Never turn a successful experiment into permission.

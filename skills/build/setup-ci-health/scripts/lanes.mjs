@@ -362,15 +362,34 @@ const clock = seconds => {
   return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} m ${whole % 60} s`
 }
 
-const describe = result => {
-  if (result.metric) return result.metric.value === null ? 'no data' : String(result.metric.value)
-  return result.state === 'ok' ? 'passed' : 'failed'
-}
-
-const dot = (result, cost) => {
-  if (result.state === 'red' && result.blocking) return '🔴'
-  if (result.metric) return cost >= 1 ? '🔴' : cost > 0 ? '🟡' : '🟢'
-  return result.state === 'ok' ? '🟢' : '🟡'
+const checkDetails = (result, { costs, health }) => {
+  const { name, metric, blocking, state, mode, why, seconds } = result
+  const failed = state === 'red'
+  const score = metric && health !== null ? scoreOf(metric) : undefined
+  const warning = failed || metric?.value === null || score < 1
+  const icon = failed && blocking ? '🔴' : warning ? '🟡' : '🟢'
+  const summary = [`${icon} ${name}`]
+  if (blocking) summary.push('required')
+  else if (!metric) summary.push('report only')
+  if (!metric || (failed && blocking)) summary.push(failed ? 'failed' : 'passed')
+  if (metric) {
+    const rating = score === undefined ? '' : ` (${(score * 10).toFixed(1)} / 10)`
+    summary.push(metric.value === null ? 'no data' : `${metric.value}${rating}`)
+    const cost = costs[name]
+    if (cost >= 0.05) summary.push(`-${cost.toFixed(1)} pts`)
+  }
+  const scope = mode === 'all' ? `whole repo (${why})` : why
+  const safeScope = scope.replace(/[\r\n]+/g, ' ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const details = [safeScope, clock(seconds)]
+  if (metric) details.push(`good ${metric.good}`, `bad ${metric.bad}`, `weight ${metric.weight ?? 1}`)
+  return [
+    `<details><summary>${summary.join(' · ')}</summary>`,
+    '',
+    details.join(' · '),
+    '',
+    '</details>',
+    '',
+  ]
 }
 
 const title = ({ lane, health, seconds, passed, minimum }) => {
@@ -382,7 +401,7 @@ const title = ({ lane, health, seconds, passed, minimum }) => {
 }
 
 export const renderMarkdown = report => {
-  const { health, costs, results, seconds, budget, red, credit, minimum, passed } = report
+  const { health, results, seconds, budget, red, credit, minimum, passed } = report
   const ran = results.filter(result => result.state !== 'skip')
   const skipped = results.filter(result => result.state === 'skip').map(result => result.name)
   const slowest = [...ran].sort((a, b) => b.seconds - a.seconds)[0]
@@ -393,14 +412,7 @@ export const renderMarkdown = report => {
     ...(health === 0 && ran.some(result => result.blocking && result.state === 'red')
       ? ['A required check failed, setting Health to zero.', ''] : []),
     ...(!passed && !red.length ? [`Health is below the required minimum of ${minimum}.`, ''] : []),
-    '| | Check | Result | Time | Cost | Scope |',
-    '|---|---|---|---|---|---|',
-    ...ran.map(result => {
-      const cost = costs[result.name] ?? 0
-      const lost = cost >= 0.05 ? `-${cost.toFixed(1)}` : ''
-      const scope = result.mode === 'all' ? `whole repo (${result.why})` : result.why
-      return `| ${dot(result, cost)} | ${result.name} | ${describe(result)} | ${clock(result.seconds)} | ${lost} | ${scope} |`
-    }),
+    ...ran.flatMap(result => checkDetails(result, report)),
   ]
   if (skipped.length) lines.push('', `Skipped, nothing they cover changed: ${skipped.join(', ')}.`)
   if (budget && slowest && seconds > budget)
