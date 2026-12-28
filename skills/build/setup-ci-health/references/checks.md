@@ -46,7 +46,7 @@ Use these candidates as starting points. Check current availability and compatib
 
 For another language search its registry for the kind of tool plus "fast" or "native". Before any replacement try what the installed tool can already do: its cache, its workers, a newer version. Often that is the larger win, and nothing is lost.
 
-For a tool with rules follow the six steps. For the others the first two become one question, "what does it do here that the new one does not": plugins, lifecycle scripts, private registries and the lock file of a package manager; mocks, snapshots, environments, reporters and isolation of a test runner; loaders and output of a bundler. The new test runner has to find the same number of tests, and the new install the same versions.
+For a tool with rules follow the six steps. For the others the first two become one question, "what does it do here that the new one does not": plugins, lifecycle scripts, private registries and the lock file of a package manager; mocks, snapshots, environments, reporters and isolation of a test runner; loaders and output of a bundler. Verify [test identities](#how-a-check-follows-the-diff) for a new runner and resolved versions for a new installer.
 
 1. **Inventory active rules.** Resolve the configuration for each relevant file type and override. Classify rules by the failure they prevent. A preference about formatting applies only to style. The same plugin may also catch unintended writes or broken state handling. Map each rule to a candidate. Verify even the settings imported by a migration command.
 2. **Account for each gap.** Check actual findings and whether another tool catches the same failure. Track verified replacements, partial matches, missing coverage and untested proposals separately. A planned custom check, a possible type error or an untested formatter remains open. Name each unresolved rule group in the summary.
@@ -68,6 +68,10 @@ Choose the narrowest scope that preserves the behavior. A file list is safe for 
 3. **Does the build tool know what depends on what?** Its "affected" command. A deleted file runs the whole set.
 4. **Can it reuse incremental state?** Compare a cached full command with a dependency-aware scope. Keep a full fallback when selection cannot be trusted.
 5. **None of these.** One check per component, each with the `when` globs of its folder and of the folders it uses. When even that is over the budget: the full lane.
+
+For a new test selector or runner, compare the reference and candidate on the same revision, diff base and settings. Compare repository-relative paths and fully qualified case names, including parameter variants and duplicate occurrences. Equal counts can hide a missing test and an unrelated addition. Map intentional moves after a split. Report missing, extra and newly skipped cases for each change. If only file lists are available, limit the claim to file selection.
+
+Verify actual execution with a fault that an unchanged dependent test must catch, then restore the control. Keep the broader selection on unexplained omissions. After correcting the selector, repeat the comparison and timing for every affected sample.
 
 For type checking, include transitive consumers through re-exports, aliases and generated declarations. Use the project's resolver or build graph. A direct-import scan is only a timing probe. Widen on uncertain edges, removed files, shared declarations and configuration changes.
 

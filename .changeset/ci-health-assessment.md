@@ -24,4 +24,4 @@ Probe recurring duplication across changed and unchanged files. Check Health res
 
 Calibrate Health penalties against actionable findings. Review evidence for scope exclusions before changing what counts toward the score.
 
-Distinguish confirmed CI time limits from incomplete measurements and compare full and affected tests on matched changes.
+Distinguish confirmed CI time limits from incomplete measurements and compare full and affected tests on matched changes. Verify test identities and rerun incomplete trials with the proposed worker count and checks.

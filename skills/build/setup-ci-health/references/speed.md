@@ -32,6 +32,8 @@ Test the smallest fix on the unchanged full workload first. Keep revision, runne
 
 To measure test selection, pair the full and affected suites on the same change with the same competing checks. Compare only matched changes when a follow-up trial covers fewer revisions. Measure a file split at the original worker count before changing concurrency. Similar durations alone cannot identify the slow file. Check its actual finish time against the last worker.
 
+Before reporting a target hit, verify the run used the proposed worker count, corrected selection and all required checks. If a check aborted early or tests were missing, retain the timing only for diagnosis. Remeasure the intended configuration together. Adding timings from separate trials cannot establish the effect of contention.
+
 A stripped pipeline or local probe can isolate a cause. Label it in the answer and list omitted jobs. Before claiming a faster verdict, verify on a representative request pipeline with normal competing work and publishing disabled. Report job time and total wait separately. Revisit proposals that change code or reduce pre-merge coverage only if the new bottleneck warrants them.
 
 ## Traps
