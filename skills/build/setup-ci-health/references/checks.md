@@ -120,6 +120,8 @@ By default sample review threads on up to 30 recent merged changes. Expand for a
 
 Report automated themes / all recurring themes before and after the setup. Count only proven rules that cover the theme. Give the number of changes sampled and any access gaps. With no denominator report unavailable.
 
+When reviewers repeatedly flag duplication, try a clone detector on their examples before deciding whether to include it. Copy a block from an unchanged file into a new one in a scratch change. Compare against the relevant codebase, then filter new findings to changed code. Scanning changed files alone can miss the original. Verify the copy is detected, reuse of the original clears it and old clones cost nothing. Report runtime, noisy matches and missed cases such as similar behavior written differently.
+
 Where no tool enforces a selected invariant, implement the smallest project-native check after approval. Start with a violating fixture and a valid control. Prove the named failure, correct it, then wire the command into the applicable jobs and [Health card](health.md). Include location and remediation in failures. Verify a tool crash also fails the job.
 
 ### No new debt

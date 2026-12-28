@@ -16,6 +16,8 @@ The goal is the target of [targets.md](targets.md), and only the critical path c
 
 ## Dependency caches
 
+Trace dependency resolution through the actual install scripts before switching to a frozen install or reusing an installed tree. Check for lock file rewrites, generated inputs and packages deliberately refreshed on each run. A stable lock file alone cannot identify those inputs. Preserve the refresh step or agree on a new update policy. Verify that a refresh still works with a warm cache.
+
 When installation or transfer holds the verdict, name the mechanism in the recommendation. A package download cache can save network time while installation still runs. Reusing an installed tree can skip installation only if the job preserves it and all inputs match. An artifact passed between jobs still costs upload, download and extraction.
 
 Trace what each job restores, clears, installs, saves and passes on. Check actual paths, keys, runner persistence and logs. Compare a cold run with a warm run on the same inputs and verify invalidation after an input changes. For installed dependencies include the platform, runtime, package manager, lock file and relevant install settings. Keep untrusted writes out of trusted caches. Report which steps remain on the critical path and their measured costs.

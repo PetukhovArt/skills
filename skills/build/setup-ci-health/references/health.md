@@ -16,6 +16,8 @@ Name checks by the failure they detect. Replace labels like "custom rules" with 
 
 Separate required checks, scored metrics and unscored trials even within one group. With the bundled runner a trial uses `report: true` without `metric`. Show a failing and a passing example when the distinction matters. Verify the proposed format is supported before promising it.
 
+Before calling a result repeatable, rerun with the same base, revision, toolchain, configuration and relevant environment. Compare selected files, findings, verdict and points, ignoring timing and output order. Test suspected sources of variation such as locale or cache state separately. State which inputs were controlled and what varied. Static analysis alone gives no guarantee of identical results.
+
 Map [project evidence](checks.md#project-evidence) to existing protection, proposed gates, advisory metrics or manual review. Explain significant omissions. A historical prevention rate belongs in the setup report unless it gives the author an action on this change.
 
 Name the proposed metrics in the question and options. When the choice concerns one addition, ask about that addition alone. For example, "Should the request card flag new duplicate code alongside lint findings and import cycle growth?" Keep an unmeasured candidate in a trial until its value and false positives are known.

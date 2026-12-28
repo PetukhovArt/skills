@@ -58,7 +58,9 @@ Possible branches to explore individually, only when in scope:
 
 If the user chooses **Stop**, provide any saved evidence path and end immediately.
 
-Before closing, match every policy change to an explicit answer or an explicit delegation. Summarize **Settled** (each choice and reason, marking implementation defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include applicable targets, budget, schedule, Health scoring policy and code owners. Resolve any open decision in scope before asking for implementation approval.
+Before closing, reconcile the plan with the [assessment](references/assessment.md#before-the-interview) and [check inventory](references/checks.md#what-a-full-set-covers) for pipeline work, or the selected Sentinel scope. Account for omissions, approval and planned proof. Resolve newly uncovered decisions one at a time. Never bundle unrelated checks into one vote.
+
+Match every policy change to an explicit answer or delegation. Summarize **Settled** (each choice and reason, marking implementation defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include applicable targets, budget, schedule, Health scoring policy and code owners. Resolve any open decision in scope before asking for implementation approval.
 
 Summarize the current plan for approval. Permission to run a probe covers only that experiment. Implementation needs separate approval.
 
