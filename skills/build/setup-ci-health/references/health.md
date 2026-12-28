@@ -12,7 +12,9 @@ Show the agreed checks first. Map [project evidence](checks.md#project-evidence)
 
 Name the proposed metrics in the question and options. When the choice concerns one addition, ask about that addition alone. For example, "Should the request card flag new duplicate code alongside lint findings and import cycle growth?" Keep an unmeasured candidate in a trial until its value and false positives are known.
 
-For bug fixes, look for evidence that a check detects the original failure. An existing test, type constraint or lint rule may already cover it. A changed test file can contain an unrelated edit. Never deduct points or block solely because a patch leaves tests untouched. If applicability or coverage is unclear, offer an unscored review prompt asking how the fix was verified. Include the option to leave the card unchanged.
+For bug fixes, look for evidence that a check detects the original failure. A commit prefix and file list cannot establish coverage. An existing test may fail before the fix and pass after it without a test edit. An unrelated test edit can satisfy a file filter while the defect goes unchecked. Never deduct points or block on these signals alone.
+
+When coverage is unclear, offer a choice such as "Should the card ask how the author verified the fix, or stay unchanged?" A note leaves the score and merge eligibility unchanged. If a separate metric reduces the score, name that effect and whether it can trip an approved minimum. Show a numeric deduction only when calculated from the proposed scoring rules.
 
 ## Scoring
 
