@@ -14,13 +14,13 @@ Keep a decision tree. Look up facts yourself and settle measurable differences w
 
 Use the harness's question tool when available. Otherwise ask in chat. Complete one branch before opening the next. Keep unrelated setup reports separate from the question.
 
-After each reply update the existing decision row. Keep the question number for clarification. If the reply also selects an option, record the choice and answer the clarification before advancing. Record each permission separately. A choice of host settles neither the publishing identity nor notification delivery.
+Give each decision a unique question number. Keep it through clarification and resumption. If a separate decision comes up, give it a new number and keep the original open. Update only the rows the reply settles. A choice of host settles neither the publishing identity nor notification delivery.
 
 When the user asks what a question means, walk through one concrete change in plain language. Show what CI observes, what it cannot determine and what the author sees under each option. For [Health](../references/health.md#choose-metrics-from-evidence), distinguish a note, a score deduction and a merge block. If the proposed signal cannot support the decision, withdraw that option before asking again.
 
 Apply a changed priority only to the trade-off it addresses. If the user no longer cares about style, separate formatting from checks for defects. Where removing a tool would shift a check to review, put that consequence in the question. For example, "Keep the pre-commit check for unintended writes to shared data, or ask reviewers to catch them manually?"
 
-If a reply raises other issues but skips the question, answer those issues, record any explicit choices and return to the same decision. Retire it only if the user defers it or new evidence makes it irrelevant. Record the reason.
+If a reply raises other issues but skips the question, answer those issues and return to the same decision. When a user declines an optional rule, omit it entirely, including any warning or penalty. If they defer, preserve current behavior and record what remains open. Never select a recommendation because the user did not answer.
 
 "Check first" permits the check. If the user explicitly says "replace it if these checks pass", record the conditions and attach the results. Otherwise present the results and ask whether to replace, split or retain. Never turn a successful experiment into permission.
 

@@ -51,14 +51,14 @@ Possible branches to explore individually, only when in scope:
 - For each publishing trigger distinguish building an artifact from making it available. Recommend gating publication on the required checks for that commit. Explain the impact on each delivery path.
 - [Sentinel setup](references/sentinel-setup.md) including trigger, host, authority and escalation.
 - Which specific test changes to approve, if any. Present the evidence first. Ask separately about preventing future duplicates.
-- [Health](references/health.md) metrics, custom rules and optional presentation. Also confirm any proposed changes to AI review or agent instructions.
+- Preview the [Health](references/health.md) card and confirm its metrics. Decide new blocking rules separately. Also confirm any proposed changes to AI review or agent instructions.
 - If CI lacks Node, choose between a [port in a language the team uses](references/porting.md#choosing-the-language) and [adding Node](references/platforms.md#a-project-without-node). Check which selected features the port can support before recommending it.
 - For a [tool replacement](references/checks.md#replacing-a-slow-tool), preserve the current enforcement point for uncovered rules. Name the behavior at stake in the question. A decision to switch tools gives no permission to drop checks or defer them until after merge.
 - Which of the new checks to add now.
 
 If the user chooses **Stop**, provide any saved evidence path and end immediately.
 
-Otherwise close with **Settled** (each choice and a one-line reason, marking defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include the other targets, budget, schedule, [health report](references/health.md) without a minimum and code owners where relevant. Pause if a decision in scope is still open.
+Before closing, match every policy change to an explicit answer or an explicit delegation. Summarize **Settled** (each choice and reason, marking implementation defaults "decided by the agent") and **Open** (each unresolved choice and what it waits on). Include applicable targets, budget, schedule, Health scoring policy and code owners. Resolve any open decision in scope before asking for implementation approval.
 
 Summarize the current plan for approval. Permission to run a probe covers only that experiment. Implementation needs separate approval.
 

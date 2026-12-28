@@ -14,4 +14,4 @@ Show the lane verdict separately from the Health score and label the score as ad
 
 Ground Health proposals in project standards, review threads and incident history. Validate historical scans against known failures, clean controls and broken configurations. Separate estimates, replay results, verified merge prevention and protection against recurrence.
 
-Evaluate false blocks per rule and avoid inferring test coverage from commit labels or changed files. Explain how each Health option affects the score and merge eligibility.
+Evaluate false blocks per rule and avoid inferring test coverage from commit labels or changed files. Preview Health rows and their effects before approval. Keep separate interview decisions open until each is resolved.

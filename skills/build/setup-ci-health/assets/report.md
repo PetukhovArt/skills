@@ -13,6 +13,8 @@ Keep one current row per decision. Link the evidence instead of maintaining sepa
 | Q1, request speed (example) | Selected | Median under 3 min from pipeline creation to verdict across all requests | Include setup, builds and broad changes |
 | Q2, import checker (example) | Probe complete | Compare tools only | Q3, decide whether to switch after comparing rule coverage |
 | Q4, unit tests on requests (example) | Revisit | Previously selected affected tests | Five matched requests with all tests had a median wait of 2 min 35 s. |
+| Q5, Health metrics (example) | Open | No selection yet | Return to the card preview after Q6 |
+| Q6, reminder about regression tests (example) | Declined | Omit the reminder | Resume Q5 |
 
 Record plan approval separately with revision and authorized changes. Mark superseded choices so they cannot trigger work.
 
