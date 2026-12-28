@@ -66,6 +66,8 @@ Match every policy change to an explicit answer or delegation. Summarize **Settl
 
 **6. Prepare the plan before requesting implementation.** For existing pipelines list the [targeted edits](references/platforms.md#targeted-edits). For new lanes prepare the [draft configuration](references/rollout.md#6-plan). For speed changes in either path, map each check to its command, trigger, time and fallback. Measure the selected checks together on a representative change, including setup and contention. If a probe needs permission, ask only for that probe. Label unavailable timings as estimates and resolve any gap that could change the selected approach.
 
+Follow the user's [delivery choice](references/rollout.md#delivery-plan) and the project's branch and review rules. Keep verification steps separate from the decision about how many requests to open.
+
 Reconcile the shared plan with the latest answers and evidence. Show the Health preview with pending calibration identified and include the [deployment decisions](references/sentinel-setup.md#agree-on-deployment) for any selected Sentinel. Separate evidence already collected from tests to run during rollout. Keep unverified rules in a trial. Present the plan and ask for explicit approval of the named changes before editing the project.
 
 **7 and 8. Implement and verify the approved scope.**

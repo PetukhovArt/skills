@@ -16,11 +16,17 @@ Show one row per check with its lanes, diff and whole-repo commands, triggers an
 
 Include the approved scope, proposed order, owners and any [merge-flow advice](merge-flow.md). For health, name the metrics. Only set `"credit": true` if the team wants the optional link to the skill repository.
 
-Record a status per change in the shared plan. Proceed only when the user approves the plan. On resumption verify the merged changes and continue at the first unfinished one within the approval.
+### Delivery plan
+
+Check the user's delivery instructions, project rules, target branch and any existing request for this task. Name planned work by outcome. Use request numbers only for real requests. When the user asks for one request, keep the full agreed scope together. Use ordered commits where appropriate, with separate checks and rollback steps for risky edits. Distinguish external setup and maintainer actions from repository changes.
+
+If the user and project leave the choice open, keep dependent edits together by default. Before proposing separate requests, explain what can be verified, merged and reverted independently and what the split costs. Respect restrictions on stacked branches. If a required step can only run after merge, identify it in the plan and resolve any conflict with the user before changing the delivery arrangement.
+
+Record a status per change in the shared plan. Proceed only when the user approves the plan. On resumption check the current branch and published state, then continue at the first unfinished step within the approval.
 
 ## 7. Build
 
-Follow the project's commit and review rules, one change per slice. Use only the selected parts. Before editing CI, read the [platform guidance](platforms.md) for the runner's shell, OS and triggers.
+Verify each step separately within the agreed delivery plan. Use only the selected parts. Before editing CI, read the [platform guidance](platforms.md) for the runner's shell, OS and triggers.
 
 1. **Runner.** Use `ci/` if free, otherwise `lanes/` or another unused folder. Keep the approved `lanes.json` beside the runner. Use that folder in templates, `runAll`, code owners and local commands. Ignore generated `reports/` in Git.
    - For Node, copy `lanes.mjs` and `forge.mjs` from `<skill>/scripts/`.
@@ -33,7 +39,7 @@ Follow the project's commit and review rules, one change per slice. Use only the
 7. **Quality.** Verify [approved test cleanup](test-deslop.md#agree-and-prove) separately from lane changes. Implement [new rules and shrinking baselines](checks.md#review-work), agreed review guidance and [one Health card per request](health.md).
 8. **Speed.** While above target, address the largest [critical-path loss](speed.md) first. Use the [timing comparison](#timing-comparison) for each change.
 
-Update the saved plan after each slice. On a pause or stop, report the last completed slice and what remains. Prove the changes on scratch refs before handoff. Record any protected rollout steps still pending.
+Update the saved plan after each step. On a pause or stop, report the last completed step and what remains. Prove the changes on scratch refs before handoff. Record any protected rollout steps still pending.
 
 ## 8. Prove
 

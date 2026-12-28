@@ -16,7 +16,7 @@ Keep one current row per decision. Link the evidence instead of maintaining sepa
 | Q5, Health metrics (example) | Open | No selection yet | Return to the card preview after Q6 |
 | Q6, reminder about regression tests (example) | Declined | Omit the reminder | Resume Q5 |
 
-Record plan approval separately with revision and authorized changes. Mark superseded choices so they cannot trigger work.
+Record the delivery method, target branch and existing request if any. Map every approved change to a verification step and a rollback action. List external work and its owner separately. Record plan approval with revision and authorized actions. Mark superseded choices so they cannot trigger work.
 
 ## Measurements
 
