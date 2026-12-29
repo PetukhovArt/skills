@@ -20,6 +20,8 @@ Include the approved scope, proposed order, owners and any [merge-flow advice](m
 
 Check the user's delivery instructions, project rules, target branch and any existing request for this task. Name planned work by outcome. Use request numbers only for real requests. When the user asks for one request, keep the full agreed scope together. Use ordered commits where appropriate, with separate checks and rollback steps for risky edits. Distinguish external setup and maintainer actions from repository changes.
 
+Plan probes within the same request limit. Replay historical changes in disposable checkouts and use the approved request for live checks it can demonstrate. Distinguish replay timings from actual request pipelines. If a probe requires extra drafts, ask before pushing their branches. State how many, why, the runner load and the cleanup plan. Without approval, leave that proof pending and continue the other checks.
+
 If the user and project leave the choice open, keep dependent edits together by default. Before proposing separate requests, explain what can be verified, merged and reverted independently and what the split costs. Respect restrictions on stacked branches. If a required step can only run after merge, identify it in the plan and resolve any conflict with the user before changing the delivery arrangement.
 
 Record a status per change in the shared plan. Proceed only when the user approves the plan. On resumption check the current branch and published state, then continue at the first unfinished step within the approval.
@@ -43,7 +45,7 @@ Update the saved plan after each step. On a pause or stop, report the last compl
 
 ## 8. Prove
 
-Use a scratch branch with publishing disabled. Record the expected and observed result of each applicable probe:
+Use an authorized scratch branch with release publishing disabled. Apply the [delivery plan](#delivery-plan) before creating any remote probe. Record the expected and observed result of each applicable probe:
 
 - For each blocking check, plant a violation that triggers it. In each assigned lane see the named failure, then green after correction. Trigger a full run explicitly for full-only checks.
 - Change only a document. Verify that readers run and unrelated checks skip according to the configured triggers.
