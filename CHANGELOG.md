@@ -1,5 +1,17 @@
 # petukhovart-skills
 
+## 0.5.1
+
+### Patch Changes
+
+- [`e3a11de`](https://github.com/PetukhovArt/skills/commit/e3a11deb1984ed2e761db83b37bd153a49f80fc2) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Show the source revision on Health cards so readers can identify an earlier result when a newer pipeline is canceled before publication.
+
+- [`6d5598d`](https://github.com/PetukhovArt/skills/commit/6d5598d037667d4eb6b6565540f519ade5fd0990) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Respect the requested CI delivery workflow. Keep separate verification and rollback steps within one pull or merge request when requested.
+
+- [`13434d5`](https://github.com/PetukhovArt/skills/commit/13434d55e5575a807353c99543749b82464654bb) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Count temporary CI verification drafts toward the user's pull or merge request limit. Ask before pushing branches for extra requests.
+
+- [`13d4ec6`](https://github.com/PetukhovArt/skills/commit/13d4ec637b29989de29c9178735b2e7ab580eca7) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Report CI progress against the agreed timing window, including queue time where applicable. Keep individual run times and Health publication separate from the overall speed result.
+
 ## 0.5.0
 
 ### Minor Changes
