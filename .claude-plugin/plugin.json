@@ -1,6 +1,6 @@
 {
   "name": "petukhovart-skills",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Artem Petukhov's agent skills: small, composable, harness-agnostic.",
   "author": {
     "name": "Artem Petukhov",
