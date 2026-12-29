@@ -76,7 +76,7 @@ Reconcile the shared plan with the latest answers and evidence. Show the Health 
 - **New lanes.** Follow [plan, build and proof](references/rollout.md) using the [configuration template](assets/lanes.example.json). For Node copy [lanes.mjs](scripts/lanes.mjs) and [forge.mjs](scripts/forge.mjs). For a port run [conformance](scripts/conformance.mjs). Adapt [GitHub fast](assets/github/fast-lane.yml), [GitHub full](assets/github/full-lane.yml) or [GitLab lanes](assets/gitlab/lanes.yml). Address measured [speed losses](references/speed.md) first.
 - **Sentinel within either scope.** Follow [setup and proof](references/sentinel-setup.md). Use [sentinel.mjs](scripts/sentinel.mjs) for read-only inspection or the [issue driver](references/sentinel.md). Only for that driver, adapt the [GitHub trigger](assets/github/sentinel.yml) or GitLab schedule and the [repair brief](scripts/fixer-brief.md) when authorized.
 
-Finish after applicable scratch probes. For speed changes include a [timing comparison](references/rollout.md#timing-comparison). Mark unverified steps pending and hand off exact verification instructions. Do not wait for future traffic.
+Finish after applicable scratch probes. In progress updates and the handoff, lead speed results with the [agreed timing comparison](references/rollout.md#timing-comparison). Report Health publication separately. Mark unverified steps pending and hand off exact verification instructions. Do not wait for future traffic.
 
 ## Rules that hold in every step
 

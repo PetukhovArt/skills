@@ -66,7 +66,9 @@ Use available comparable runs or scratch probes now. Fill [the report](../assets
 node <skill>/scripts/stats.mjs --trunk <branch> --since <switch date> --against <baseline JSON>
 ```
 
-Check the agreed clock, statistic and change population. The script times from run creation to the last selected job finish for timed verdicts. For a pipeline completion goal, verify the pipeline timestamps directly. Report exceptions and missing samples. A lower median alone cannot prove a limit for every change.
+Lead with whether the [selected target](targets.md#3-three-numbers-per-metric) was met, missed or remains unverified for the agreed population and statistic. Keep individual examples scoped to their change type and cache state. Report exceptions and missing samples.
+
+Use the agreed start and end timestamps. The script times from run creation to the last selected job finish for timed verdicts. For pipeline completion use the pipeline finish timestamp. Check which waits a displayed duration excludes. Count queue time inside the interval once, even during unusual congestion. For example, 3 minutes queued before 80 seconds of execution misses a 2-minute creation-to-completion limit. If the user chose execution time alone, report the 80-second hit and the total wait separately.
 
 Revert your speed change if comparable runs show no gain. For manual or local measurements repeat the same method. With no comparable baseline, report absolute results only. List changes in coverage and give evidence for missed targets.
 
