@@ -97,10 +97,13 @@ const publisherOf = async (env, raw) => {
   return String(id)
 }
 
-const upsert = async (notes, body, { publisher, update, create, read }) => {
+const upsert = async (notes, report, { sourceSha, runUrl, publisher, update, create, read }) => {
+  const source = /^[0-9a-f]{12,64}$/i.test(sourceSha) ? `Source \`${sourceSha.slice(0, 12)}\`` : 'Source revision unavailable'
+  const origin = runUrl ? `${source} · [CI run](${runUrl})` : source
+  const body = `${MARKER}\n${origin}\n${report.slice(MARKER.length).trimStart()}`.slice(0, MAX_COMMENT)
   const owned = note => String((note.user ?? note.author)?.id) === publisher
   const existing = notes.find(note => owned(note) && note.body?.startsWith(MARKER))
-  const written = existing ? await update(existing.id) : await create()
+  const written = existing ? await update(existing.id, body) : await create(body)
   if (written?.id == null) throw new Error('comment verification failed: no ID returned')
   const saved = await read(written.id)
   if (!owned(saved) || saved.body?.trimEnd() !== body.trimEnd())
@@ -226,7 +229,7 @@ const github = (env, origin) => {
       return { url: pull.html_url }
     },
     leftReport: async run => JSON.parse(await send('GET', `actions/runs/${run.id}/artifacts?per_page=1`)).total_count > 0,
-    upsertComment: async body => {
+    upsertComment: async report => {
       const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {}
       const number = event.pull_request?.number
       if (!number) return 'not a pull request run, nothing to comment on'
@@ -234,10 +237,12 @@ const github = (env, origin) => {
       const notes = await pages(send, `issues/${number}/comments`, 500)
       if (expected && (await json('GET', `pulls/${number}`)).head.sha !== expected)
         return 'stale pull request run, keeping the current card'
-      return upsert(notes, body, {
+      return upsert(notes, report, {
+        sourceSha: expected,
+        runUrl: env.GITHUB_RUN_ID && `${server}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
         publisher: await publisherOf(env, raw),
-        update: id => json('PATCH', `issues/comments/${id}`, { body }),
-        create: () => json('POST', `issues/${number}/comments`, { body }),
+        update: (id, body) => json('PATCH', `issues/comments/${id}`, { body }),
+        create: body => json('POST', `issues/${number}/comments`, { body }),
         read: id => json('GET', `issues/comments/${id}`),
       })
     },
@@ -370,17 +375,19 @@ const gitlab = (env, origin) => {
       const jobs = await pages(send, `pipelines/${run.id}/jobs?scope[]=success`, 1000)
       return jobs.some(job => job.artifacts?.some(file => file.file_type === 'archive'))
     },
-    upsertComment: async body => {
+    upsertComment: async report => {
       const number = env.CI_MERGE_REQUEST_IID
       if (!number) return 'not a merge request pipeline, nothing to comment on'
       const expected = env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA || env.CI_COMMIT_SHA
       const notes = await pages(send, `merge_requests/${number}/notes`, 500)
       if (expected && (await json('GET', `merge_requests/${number}`)).sha !== expected)
         return 'stale merge request pipeline, keeping the current card'
-      return upsert(notes, body, {
+      return upsert(notes, report, {
+        sourceSha: expected,
+        runUrl: env.CI_PIPELINE_URL,
         publisher: await publisherOf(env, raw),
-        update: id => json('PUT', `merge_requests/${number}/notes/${id}`, { body }),
-        create: () => json('POST', `merge_requests/${number}/notes`, { body }),
+        update: (id, body) => json('PUT', `merge_requests/${number}/notes/${id}`, { body }),
+        create: body => json('POST', `merge_requests/${number}/notes`, { body }),
         read: id => json('GET', `merge_requests/${number}/notes/${id}`),
       })
     },
@@ -405,11 +412,7 @@ const comment = async file => {
   }
   if (!body.startsWith(MARKER)) throw new Error(`${file} is not a lane report`)
   const forge = openForge()
-  const { CI_PIPELINE_URL, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env
-  const url = forge.kind === 'gitlab' ? CI_PIPELINE_URL
-    : GITHUB_RUN_ID && `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`
-  if (url) body = body.replace(MARKER, `${MARKER}\n[CI run](${url})`)
-  console.log(await forge.upsertComment(body.slice(0, MAX_COMMENT)))
+  console.log(await forge.upsertComment(body))
 }
 
 const firstWorked = async (forge, runs) => {

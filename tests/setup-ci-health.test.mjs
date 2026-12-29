@@ -361,10 +361,14 @@ test('the comment is updated, or written anew when the old one belongs to anothe
     assert.equal(posted.code, 0, posted.output)
     assert.deepEqual([state.comments.length, state.edited.length], [2, 1])
     assert.match(state.comments[0], /new report/)
+    assert.match(state.comments[0], /Source revision unavailable/)
     assert.match(state.comments[1], /copy/)
-    const ci = { ...env, GITHUB_SERVER_URL: 'https://example.org', GITHUB_RUN_ID: '42' }
+    const ci = { ...env, GITHUB_SERVER_URL: 'https://example.org', GITHUB_RUN_ID: '42', GITHUB_SHA: 'b'.repeat(40) }
+    state.head = '1234567890'.repeat(4)
+    write(root, { 'reports/event.json': { pull_request: { number: 1, head: { sha: state.head } } } })
     await run(root, 'forge.mjs', ['comment', 'reports/missing.md'], ci)
     assert.match(state.edited.at(-1), /Health unavailable/)
+    assert.match(state.edited.at(-1), /123456789012/)
     assert.match(state.edited.at(-1), /https:\/\/example.org\/me\/app\/actions\/runs\/42/)
     write(root, { 'reports/event.json': { pull_request: { number: 1, head: { sha: 'old' } } } })
     state.head = 'current'
@@ -799,6 +803,7 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
   const server = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url, 'http://localhost')
     if (pathname === '/user') return response.end(JSON.stringify({ id: 99 }))
+    if (pathname.endsWith('/merge_requests/3')) return response.end(JSON.stringify({ sha: 'a'.repeat(40) }))
     if (pathname.endsWith('/notes')) return response.end(JSON.stringify([published]))
     if (pathname.endsWith('/notes/5')) {
       if (request.method === 'PUT') {
@@ -826,9 +831,13 @@ test('on GitLab a full lane is found behind many sentinel pipelines, and a red p
     write(root, { 'reports/lanes.md': '<!-- setup-ci-health -->new' })
     const publishedCard = await run(root, 'forge.mjs', ['comment', 'reports/lanes.md'], {
       ...env, CI_API_V4_URL: `http://127.0.0.1:${server.address().port}`, CI_MERGE_REQUEST_IID: '3',
+      CI_MERGE_REQUEST_SOURCE_BRANCH_SHA: 'a'.repeat(40), CI_COMMIT_SHA: 'b'.repeat(40),
+      CI_PIPELINE_URL: 'https://example.org/app/-/pipelines/42',
     })
     assert.equal(publishedCard.code, 0, publishedCard.output)
     assert.match(published.body, /new/)
+    assert.match(published.body, /aaaaaaaaaaaa/)
+    assert.match(published.body, /pipelines\/42/)
     assert.deepEqual((await forge.runs({ name: 'Full lane', branch: 'main' })).map(({ id }) => id), [3])
     const { pickCommits } = await import(pathToFileURL(join(SCRIPTS, 'stats.mjs')).href)
     const runs = (await forge.runs({ limit: 1000 })).filter(({ sha }) => sha === 'b')
